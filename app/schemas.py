@@ -1,6 +1,8 @@
 """Pydantic 请求/响应模型（用于接口入参校验与 Swagger 文档）。"""
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -49,3 +51,53 @@ class SubjectOut(BaseModel):
     id: int
     name: str
     description: str | None = None
+
+
+# ---------- 笔记相关 ----------
+class PresetBlockOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    node_id: int
+    title: str
+    content: str
+    block_type: str
+    sort_order: int
+
+
+class NoteItemIn(BaseModel):
+    source_type: str = Field(..., description="片段来源：preset / qa / manual")
+    source_id: int | None = Field(None, description="预设块 ID 或问答记录 ID；手写为 None")
+    title: str | None = None
+    content_snapshot: str = Field(..., min_length=1, description="片段内容快照")
+    sort_order: int = 0
+
+
+class NoteCreate(BaseModel):
+    subject_id: int
+    node_id: int | None = Field(None, description="笔记归属的知识点，可为空")
+    title: str = Field(..., min_length=1, max_length=255)
+    content: str | None = Field(None, description="不填则由片段快照自动拼接")
+    items: list[NoteItemIn] = Field(default_factory=list, description="摘取的片段列表")
+
+
+class NoteItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    source_type: str
+    source_id: int | None = None
+    title: str | None = None
+    content_snapshot: str
+    sort_order: int
+
+
+class NoteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    subject_id: int
+    node_id: int | None = None
+    title: str
+    content: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    items: list[NoteItemOut] = Field(default_factory=list)
