@@ -1,0 +1,48 @@
+"""应用配置读取模块。
+
+所有配置项优先从环境变量 / .env 文件读取，未提供时使用下方默认值。
+注意：数据库密码、MaaS 密钥等敏感信息务必放在 .env（不进 git），
+      切勿硬编码在代码中。
+"""
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """全局配置。字段名与 .env 中的键一致（大小写不敏感）。"""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # ---------- 应用基本信息 ----------
+    APP_NAME: str = "AI 学习地图 API"
+    APP_VERSION: str = "0.1.0"
+    API_PREFIX: str = "/api/v1"
+    DEBUG: bool = True
+
+    # ---------- 数据库 ----------
+    # 生产：MySQL 8.0（华为云 RDS）
+    #   mysql+pymysql://user:password@rds-host:3306/ai_learning_map?charset=utf8mb4
+    # 本地：SQLite（无需额外驱动，开箱即用）
+    #   sqlite:///./dev.db
+    DATABASE_URL: str = "sqlite:///./dev.db"
+
+    # ---------- 华为云 MaaS（DeepSeek-R1，OpenAI 兼容接口） ----------
+    MAAS_BASE_URL: str = "https://your-maas-endpoint/v1"
+    MAAS_API_KEY: str = ""
+    MAAS_MODEL: str = "deepseek-r1"
+    LLM_TIMEOUT: float = 90.0  # 秒；R1 为推理模型，首 token 可能较慢，给足余量
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """带缓存的配置工厂：整个进程只解析一次。"""
+    return Settings()
+
+
+# 模块级单例，便于各处 import settings 直接使用
+settings = get_settings()
