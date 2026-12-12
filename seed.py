@@ -9,17 +9,17 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 
 from sqlalchemy import func, select
 
 import app.models as models  # noqa: F401  确保所有表注册到 Base.metadata
+from app.core.security import get_password_hash
 from app.database import Base, SessionLocal, engine
 
 
 def _hash_password(password: str) -> str:
-    """开发用简易哈希（无盐 SHA-256）。阶段二接入 passlib/bcrypt 后替换。"""
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+    """生成 bcrypt 密码哈希，与登录校验（security.verify_password）保持一致。"""
+    return get_password_hash(password)
 
 
 def _add_node_tree(db, subject_id: int, spec: dict, parent_id, depth: int, index: dict):

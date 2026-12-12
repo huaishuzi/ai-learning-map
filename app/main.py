@@ -14,7 +14,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import Base, engine
-from app.routers import knowledge, notes, qa
+from app.routers import auth, knowledge, notes, qa
 
 
 @asynccontextmanager
@@ -61,6 +61,7 @@ def health() -> dict:
 
 
 # ---------- 挂载业务路由（统一前缀 /api/v1） ----------
+app.include_router(auth.router, prefix=settings.API_PREFIX)
 app.include_router(knowledge.router, prefix=settings.API_PREFIX)
 app.include_router(notes.router, prefix=settings.API_PREFIX)
 app.include_router(qa.router, prefix=settings.API_PREFIX)

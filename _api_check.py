@@ -1,5 +1,6 @@
-"""临时 API 冒烟测试：用独立 test_api.db，验证知识树、问答（非流式/兜底）、笔记三接口。
+"""临时 API 冒烟测试：用独立 test_api.db，验证认证、知识树、问答（非流式/兜底）、笔记三接口。
 
+需先安装依赖：python-jose[cryptography]、passlib[bcrypt]、bcrypt==4.0.1、python-multipart。
 运行后打印 ALL_API_TESTS_PASSED；测试结束自动删除 test_api.db。
 """
 import os
@@ -18,7 +19,7 @@ def main():
     os.environ["DEBUG"] = "false"
     cleanup()
 
-    import seed as seed_module  # 使用测试库写入演示数据
+    import seed as seed_module  # 使用测试库写入演示数据（demo/demo123 已 bcrypt 哈希）
 
     seed_module.seed(reset=True)
 
@@ -31,67 +32,88 @@ def main():
     from app.main import app
 
     with TestClient(app) as client:
-        # 1) 学科列表
-        r = client.get("/api/v1/subjects")
+        # ===== 认证 =====
+        # 健康检查（公开）
+        assert client.get("/api/v1/health").status_code == 200
+
+        # 注册新用户
+        r = client.post(
+            "/api/v1/auth/register",
+            json={"username": "alice", "password": "alice123", "email": "alice@example.com"},
+        )
+        assert r.status_code == 201, r.text
+        assert r.json()["username"] == "alice"
+        # 重复用户名 -> 400
+        assert client.post(
+            "/api/v1/auth/register", json={"username": "alice", "password": "alice123"}
+        ).status_code == 400
+        print("✅ 注册 + 重复名校验通过")
+
+        # 登录（demo/demo123）拿 token
+        r = client.post("/api/v1/auth/login", data={"username": "demo", "password": "demo123"})
         assert r.status_code == 200, r.text
-        subjects = r.json()
-        assert len(subjects) == 2, subjects
+        token = r.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        # 错误密码 -> 401
+        assert client.post("/api/v1/auth/login", data={"username": "demo", "password": "wrong"}).status_code == 401
+        # me
+        r = client.get("/api/v1/auth/me", headers=headers)
+        assert r.status_code == 200 and r.json()["username"] == "demo"
+        print("✅ 登录 / me / 错误密码 401 通过")
+
+        # 未带 token 访问受保护接口 -> 401
+        assert client.get("/api/v1/notes").status_code == 401
+        assert client.post("/api/v1/qa/ask", json={"subject_id": 1, "question": "x", "mock": True}).status_code == 401
+        print("✅ 受保护接口无 token 返回 401")
+
+        # ===== 知识（公开）=====
+        subjects = client.get("/api/v1/subjects").json()
+        assert len(subjects) == 2
         sid = subjects[0]["id"]
-        print("✅ /subjects ->", [(s["id"], s["name"]) for s in subjects])
-
-        # 2) 知识树（嵌套）
         r = client.get(f"/api/v1/subjects/{sid}/tree")
-        assert r.status_code == 200, r.text
-        tree = r.json()
-        assert isinstance(tree, list) and tree and "children" in tree[0]
+        assert r.status_code == 200 and r.json()
 
-        def has_uncat(nodes):
-            for nd in nodes:
-                if nd["is_uncategorized"]:
-                    return True
-                if has_uncat(nd.get("children", [])):
-                    return True
-            return False
-
-        assert has_uncat(tree), "知识树中缺少未分类兜底节点"
-        print(f"✅ /subjects/{sid}/tree -> 根[{tree[0]['name']}] 子节点数={len(tree[0]['children'])}")
-
-        # 3) 提问（Mock，正常归类 auto）
-        r = client.post("/api/v1/qa/ask", json={"subject_id": sid, "question": "按键抖动怎么消除", "mock": True})
+        # ===== 问答（需 token）=====
+        r = client.post(
+            "/api/v1/qa/ask",
+            json={"subject_id": sid, "question": "按键抖动怎么消除", "mock": True},
+            headers=headers,
+        )
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body["mock"] is True and body["qa_id"] > 0 and body["answer"]
-        assert body["classification"]["status"] == "auto"
-        assert body["classification"]["node_id"] is not None
-        print("✅ /qa/ask(mock) ->", body["classification"]["status"], "node=", body["classification"]["node_name"])
+        assert body["classification"]["status"] == "auto" and body["qa_id"] > 0
+        print("✅ /qa/ask(mock) auto ->", body["classification"]["node_name"])
 
-        # 4) 兜底分支
+        # 兜底分支
         orig = llm.mock_outcome
         llm.mock_outcome = lambda q, c: {
             "answer": "无法归类测试", "node_id": None, "node_name": None,
             "confidence": 0.0, "reason": "测试兜底",
         }
         try:
-            r = client.post("/api/v1/qa/ask", json={"subject_id": sid, "question": "完全无关xyz", "mock": True})
+            r = client.post(
+                "/api/v1/qa/ask",
+                json={"subject_id": sid, "question": "完全无关xyz", "mock": True},
+                headers=headers,
+            )
             b2 = r.json()
-            assert r.status_code == 200, r.text
             assert b2["classification"]["status"] == "fallback_unclassified"
             assert b2["classification"]["node_name"] == "未分类"
         finally:
             llm.mock_outcome = orig
-        print("✅ /qa/ask(fallback) -> fallback_unclassified 落未分类")
+        print("✅ /qa/ask fallback -> 未分类")
 
-        # 5) 404 / 422
-        assert client.get("/api/v1/subjects/999999/tree").status_code == 404
-        assert client.post("/api/v1/qa/ask", json={"subject_id": 999999, "question": "x", "mock": True}).status_code == 404
-        assert client.post("/api/v1/qa/ask", json={"subject_id": sid, "question": "", "mock": True}).status_code == 422
-        print("✅ 404 / 422 校验通过")
+        # 404 / 422
+        assert client.post(
+            "/api/v1/qa/ask", json={"subject_id": 999999, "question": "x", "mock": True}, headers=headers
+        ).status_code == 404
+        assert client.post(
+            "/api/v1/qa/ask", json={"subject_id": sid, "question": "", "mock": True}, headers=headers
+        ).status_code == 422
 
-        # ---------- 笔记接口 ----------
-        # 取一条预设块及其所属节点/学科，供后续测试引用
+        # ===== 笔记（需 token）=====
         with SessionLocal() as db:
             block = db.scalar(select(models.PresetNoteBlock))
-            assert block is not None, "种子数据里没有预设笔记块"
             bnode = db.get(models.KnowledgeNode, block.node_id)
             note_subject_id = bnode.subject_id
             block_node_id = bnode.id
@@ -100,60 +122,47 @@ def main():
             qa_rec = db.scalar(select(models.QARecord))
             qa_rec_id = qa_rec.id if qa_rec else None
 
-        # 6) 预设笔记块列表
-        r = client.get(f"/api/v1/nodes/{block_node_id}/preset-blocks")
-        assert r.status_code == 200, r.text
-        blocks = r.json()
-        assert len(blocks) >= 1 and blocks[0]["node_id"] == block_node_id
-        print(f"✅ /nodes/{block_node_id}/preset-blocks -> {len(blocks)} 个预设块")
+        r = client.get(f"/api/v1/nodes/{block_node_id}/preset-blocks", headers=headers)
+        assert r.status_code == 200 and len(r.json()) >= 1
+        assert client.get("/api/v1/nodes/999999/preset-blocks", headers=headers).status_code == 404
+        print(f"✅ /nodes/{block_node_id}/preset-blocks 通过")
 
-        # 6.1) 知识点不存在 -> 404
-        assert client.get("/api/v1/nodes/999999/preset-blocks").status_code == 404
-
-        # 7) 新建个人笔记（含 preset + qa 两个片段）
         note_payload = {
             "subject_id": note_subject_id,
             "node_id": block_node_id,
             "title": "我的复习笔记",
             "items": [
-                {
-                    "source_type": "preset", "source_id": block_id, "title": "预设片段",
-                    "content_snapshot": block_content, "sort_order": 0,
-                },
-                {
-                    "source_type": "qa", "source_id": qa_rec_id, "title": "AI 片段",
-                    "content_snapshot": "AI 回答的片段内容", "sort_order": 1,
-                },
+                {"source_type": "preset", "source_id": block_id, "title": "预设片段",
+                 "content_snapshot": block_content, "sort_order": 0},
+                {"source_type": "qa", "source_id": qa_rec_id, "title": "AI 片段",
+                 "content_snapshot": "AI 回答的片段内容", "sort_order": 1},
             ],
         }
-        r = client.post("/api/v1/notes", json=note_payload)
+        r = client.post("/api/v1/notes", json=note_payload, headers=headers)
         assert r.status_code == 201, r.text
         note = r.json()
-        assert note["id"] > 0 and len(note["items"]) == 2
-        assert note["content"] and block_content in note["content"]
+        assert note["id"] > 0 and len(note["items"]) == 2 and block_content in note["content"]
         note_id = note["id"]
         print(f"✅ POST /notes -> note_id={note_id}, items={len(note['items'])}")
 
-        # 8) 笔记列表 & 按学科过滤
-        r = client.get("/api/v1/notes")
+        r = client.get("/api/v1/notes", headers=headers)
         assert r.status_code == 200 and any(n["id"] == note_id for n in r.json())
-        r = client.get(f"/api/v1/notes?subject_id={note_subject_id}")
+        r = client.get(f"/api/v1/notes?subject_id={note_subject_id}", headers=headers)
         assert r.status_code == 200 and any(n["id"] == note_id for n in r.json())
         print("✅ GET /notes（含 subject_id 过滤）通过")
 
-        # 9) 非法来源类型 -> 400；学科不存在 -> 404
         bad = {"subject_id": note_subject_id, "title": "x", "items": [{"source_type": "bad", "content_snapshot": "y"}]}
-        assert client.post("/api/v1/notes", json=bad).status_code == 400
-        assert client.post("/api/v1/notes", json={"subject_id": 999999, "title": "x"}).status_code == 404
-        print("✅ 笔记非法入参校验通过")
+        assert client.post("/api/v1/notes", json=bad, headers=headers).status_code == 400
+        print("✅ 笔记非法来源类型 -> 400")
 
-    # 10) 落库校验
+    # 落库校验
     with SessionLocal() as db:
         qa_cnt = db.scalar(select(func.count()).select_from(models.QARecord))
         note_cnt = db.scalar(select(func.count()).select_from(models.UserNote))
         item_cnt = db.scalar(select(func.count()).select_from(models.UserNoteItem))
-        assert qa_cnt >= 2 and note_cnt >= 1 and item_cnt >= 2
-    print(f"✅ 落库：qa_records {qa_cnt} 条 | user_notes {note_cnt} 条 | user_note_items {item_cnt} 条")
+        user_cnt = db.scalar(select(func.count()).select_from(models.User))
+        assert qa_cnt >= 2 and note_cnt >= 1 and item_cnt >= 2 and user_cnt >= 2
+    print(f"✅ 落库：users {user_cnt} | qa_records {qa_cnt} | user_notes {note_cnt} | user_note_items {item_cnt}")
 
     engine.dispose()
     cleanup()

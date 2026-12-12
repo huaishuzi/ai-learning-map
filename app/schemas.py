@@ -6,6 +6,27 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# ---------- 认证相关 ----------
+class UserRegister(BaseModel):
+    username: str = Field(..., min_length=3, max_length=64, description="用户名")
+    password: str = Field(..., min_length=6, max_length=128, description="密码（明文，服务端哈希存储）")
+    email: str | None = Field(None, description="邮箱，可选")
+    display_name: str | None = Field(None, description="昵称，可选")
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    username: str
+    email: str | None = None
+    display_name: str | None = None
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
 # ---------- 提问相关 ----------
 class AskRequest(BaseModel):
     subject_id: int = Field(..., description="学科 ID")

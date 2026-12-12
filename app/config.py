@@ -1,7 +1,7 @@
 """应用配置读取模块。
 
 所有配置项优先从环境变量 / .env 文件读取，未提供时使用下方默认值。
-注意：数据库密码、MaaS 密钥等敏感信息务必放在 .env（不进 git），
+注意：数据库密码、MaaS 密钥、JWT 密钥等敏感信息务必放在 .env（不进 git），
       切勿硬编码在代码中。
 """
 from functools import lru_cache
@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     MAAS_API_KEY: str = ""
     MAAS_MODEL: str = "deepseek-r1"
     LLM_TIMEOUT: float = 90.0  # 秒；R1 为推理模型，首 token 可能较慢，给足余量
+
+    # ---------- JWT 认证 ----------
+    # 生产务必用环境变量覆盖为随机长串，切勿使用默认值
+    SECRET_KEY: str = "dev-secret-change-me-please-set-in-env"
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 720  # 12 小时
 
 
 @lru_cache
