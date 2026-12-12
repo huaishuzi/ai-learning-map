@@ -14,12 +14,12 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import Base, engine
+from app.routers import knowledge, qa
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """应用生命周期：启动时建表，关闭时无需特殊处理。"""
-    # 阶段一：用 create_all 快速建表（后续接入 Alembic 迁移后替换为迁移脚本）。
+    """应用生命周期：启动时建表。"""
     # 导入模型，确保所有表注册到 Base.metadata 后再建表。
     import app.models  # noqa: F401
 
@@ -60,7 +60,6 @@ def health() -> dict:
     }
 
 
-# ---------- 后续阶段将在此挂载各业务路由 ----------
-# from app.routers import knowledge, qa
-# app.include_router(knowledge.router, prefix=settings.API_PREFIX)
-# app.include_router(qa.router, prefix=settings.API_PREFIX)
+# ---------- 挂载业务路由（统一前缀 /api/v1） ----------
+app.include_router(knowledge.router, prefix=settings.API_PREFIX)
+app.include_router(qa.router, prefix=settings.API_PREFIX)
