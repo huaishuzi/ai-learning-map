@@ -1,4 +1,19 @@
-let searchId=0
+let searchId=0, indexedPages
+async function searchIndex(key){
+ if(!indexedPages){
+  const response=await fetch(isPrimer?'primer-pages.txt':assetURL(bookId)+'pages.json')
+  if(!response.ok)return null
+  const pages=isPrimer?(await response.text()).split(/.*PDF [0-9]+ \/ 746.*/).slice(1):await response.json()
+  if(!Array.isArray(pages)||pages.length!==pageCount||!pages.every(p=>typeof p==='string'))return null
+  indexedPages=pages.map(page=>page.replace(/\s+/g,' ').trim())
+ }
+ const hits=[],term=key.toLowerCase()
+ indexedPages.forEach((text,i)=>{
+  const pos=text.toLowerCase().indexOf(term)
+  if(pos>=0)hits.push([i+1,text.slice(Math.max(0,pos-16),pos+52)])
+ })
+ return hits
+}
 function fullSearch(term){
  showSide('full','搜索全书','<form id="fullform"><input maxlength="80" id="fulltext" placeholder="输入术语或代码" value="'+esc(term)+'"><button class="primary">搜索</button></form><p id="count"></p><div id="hits"></div>')
  $('#fulltext').focus()
@@ -15,8 +30,8 @@ function fullSearch(term){
   }
   try{
    if(!document.querySelector('#file').files.length){
-    const response=await fetch('/find'+(isPrimer?'':'?book='+bookId),{method:'POST',headers:{'X-Local':'reader'},body:key})
-    if(response.ok)return display(await response.json())
+    const matches=await searchIndex(key)
+    if(matches)return display(matches)
    }
   }catch{}
   if(!pdf)return counter.textContent='请先从书架载入原书'
