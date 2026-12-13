@@ -55,7 +55,7 @@ def _load_subject_nodes(db: Session, subject_id: int):
     return node_dicts, by_id, candidates, uncategorized
 
 
-def _load_history(db: Session, user_id: int, subject_id: int, limit: int = 3) -> list:
+def _load_history(db: Session, user_id: int, subject_id: int, limit: int = 20) -> list:
     """查询当前用户在该学科下最近 limit 条历史问答，返回按时间正序的
     [{"question": ..., "answer": ...}]。
 
