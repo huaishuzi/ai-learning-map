@@ -135,10 +135,12 @@ class QARecord(Base):
     subject_id: Mapped[int] = mapped_column(BIGINT_PK, ForeignKey("subjects.id"), nullable=False)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    # 归类命中的知识点；兜底时为"未分类"节点 id
+    # 归类命中的核心知识点（对应模型返回的 primary_node_id）；兜底时为"未分类"节点 id
     node_id: Mapped[Optional[int]] = mapped_column(
         BIGINT_PK, ForeignKey("knowledge_nodes.id"), nullable=True
     )
+    # 回答中顺带提及的相关知识点 ID 列表（对应模型返回的 related_node_ids，可为空）
+    related_node_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     # auto / fallback_unclassified
     classification_status: Mapped[str] = mapped_column(String(32), nullable=False, default="auto")
     # 模型返回的原始归类 JSON

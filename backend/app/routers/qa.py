@@ -1,7 +1,9 @@
 """问答路由：非流式 + 流式（SSE）提问并自动归类、落库 qa_records（需 JWT 鉴权）。
 
-支持多轮上下文：调用大模型前，先查当前用户在该学科下最近 3 条历史问答（按时间正序），
-拼进 messages 帮助模型理解追问；历史只作上下文，不返回给前端。
+支持多轮上下文与三级归类：
+  - 调用大模型前，先查当前用户在该学科下最近 3 条历史问答（按时间正序）拼进 messages；
+  - 解析模型返回的 primary_node_id / related_node_ids，分别存入 node_id / related_node_ids；
+  - 历史只作上下文，不返回给前端；related_node_ids 随响应（含 SSE done）返回前端。
 """
 from __future__ import annotations
 
@@ -80,8 +82,24 @@ def _resolve(chosen_id, by_id: dict, uncategorized):
     return uncategorized, "fallback_unclassified"
 
 
+def _finalize(classification: dict, by_id: dict, uncategorized):
+    """由规范化归类结果解析出：
+    (chosen, status, confidence, related_ids, reason, mention_level)。
+    """
+    chosen, status = _resolve(classification["primary_node_id"], by_id, uncategorized)
+    return (
+        chosen,
+        status,
+        classification["primary_confidence"],
+        classification["related_node_ids"],
+        classification["reason"],
+        classification["mention_level"],
+    )
+
+
 def _persist_qa(
-    subject_id, question, answer, node_id, status, confidence, reason, raw, model_name, user_id
+    subject_id, question, answer, node_id, related_ids, status, confidence, reason, raw,
+    model_name, user_id,
 ) -> int:
     """用独立会话落库，返回 qa_records.id（供流式生成器末尾调用）。"""
     with SessionLocal() as db:
@@ -91,6 +109,7 @@ def _persist_qa(
             question=question,
             answer=answer,
             node_id=node_id,
+            related_node_ids=related_ids,
             classification_status=status,
             classification_raw=raw,
             classification_confidence=confidence,
@@ -115,10 +134,7 @@ def _mock_pieces(text: str, size: int = 2):
 
 
 async def _model_stream(question: str, candidate_text: str, history: list):
-    """真实 MaaS 流式调用：统一委托 llm.astream_model（携带历史上下文）。
-
-    配置读取、strip/rstrip、占位校验、401 脱敏诊断都收敛在 llm 内，避免多处重复。
-    """
+    """真实 MaaS 流式调用：统一委托 llm.astream_model（携带历史上下文）。"""
     async for delta in llm.astream_model(question, candidate_text, history):
         yield delta
 
@@ -134,7 +150,7 @@ async def _stream_generator(
         if use_mock:
             outcome = llm.mock_outcome(question, candidates)
             display_answer = outcome["answer"]
-            classification = outcome
+            classification = llm.normalize_classification(outcome)
             for piece in _mock_pieces(display_answer):
                 yield _sse("message", {"delta": piece})
                 await asyncio.sleep(0.03)
@@ -163,24 +179,24 @@ async def _stream_generator(
                 if seg:
                     yield _sse("message", {"delta": seg})
             display_answer = llm.strip_classification_block(raw_text)
-            classification = llm.extract_json(raw_text) or {}
+            classification = llm.normalize_classification(llm.extract_json(raw_text))
 
-        chosen, status = _resolve(classification.get("node_id"), by_id, uncategorized)
-        confidence = classification.get("confidence")
-        confidence_val = float(confidence) if isinstance(confidence, (int, float)) else None
-        reason = classification.get("reason")
+        chosen, status, confidence_val, related_ids, reason, mention_level = _finalize(
+            classification, by_id, uncategorized
+        )
         node_id_val = chosen["id"] if chosen else None
         node_name_val = chosen["name"] if chosen else None
         raw = {
-            "node_id": classification.get("node_id"),
-            "node_name": classification.get("node_name"),
-            "confidence": confidence_val,
+            "primary_node_id": classification["primary_node_id"],
+            "primary_confidence": confidence_val,
+            "related_node_ids": related_ids,
+            "mention_level": mention_level,
             "reason": reason,
         }
 
         qa_id = await asyncio.to_thread(
             _persist_qa,
-            subject_id, question, display_answer, node_id_val, status,
+            subject_id, question, display_answer, node_id_val, related_ids, status,
             confidence_val, reason, raw, model_name, user_id,
         )
         yield _sse(
@@ -189,6 +205,8 @@ async def _stream_generator(
                 "qa_id": qa_id,
                 "node_id": node_id_val,
                 "node_name": node_name_val,
+                "related_node_ids": related_ids,
+                "mention_level": mention_level,
                 "classification_status": status,
             },
         )
@@ -211,7 +229,7 @@ def ask(
     if effective_mock:
         outcome = llm.mock_outcome(req.question, candidates)
         answer = outcome["answer"]
-        classification = outcome
+        classification = llm.normalize_classification(outcome)
         model_name = "mock"
     else:
         candidate_text = llm.build_candidate_text(candidates, by_id)
@@ -221,17 +239,17 @@ def ask(
         if error:
             raise HTTPException(status_code=502, detail=f"AI 服务暂不可用：{error}")
         answer = llm.strip_classification_block(content)
-        classification = llm.extract_json(content) or {}
+        classification = llm.normalize_classification(llm.extract_json(content))
         model_name = settings.MAAS_MODEL
 
-    chosen, status = _resolve(classification.get("node_id"), by_id, uncategorized)
-    confidence = classification.get("confidence")
-    confidence_val = float(confidence) if isinstance(confidence, (int, float)) else None
-    reason = classification.get("reason")
+    chosen, status, confidence_val, related_ids, reason, mention_level = _finalize(
+        classification, by_id, uncategorized
+    )
     raw = {
-        "node_id": classification.get("node_id"),
-        "node_name": classification.get("node_name"),
-        "confidence": confidence_val,
+        "primary_node_id": classification["primary_node_id"],
+        "primary_confidence": confidence_val,
+        "related_node_ids": related_ids,
+        "mention_level": mention_level,
         "reason": reason,
     }
 
@@ -241,6 +259,7 @@ def ask(
         question=req.question,
         answer=answer,
         node_id=chosen["id"] if chosen else None,
+        related_node_ids=related_ids,
         classification_status=status,
         classification_raw=raw,
         classification_confidence=confidence_val,
@@ -261,6 +280,8 @@ def ask(
             node_name=chosen["name"] if chosen else None,
             path=node_path,
             confidence=confidence_val,
+            related_node_ids=related_ids,
+            mention_level=mention_level,
             reason=reason,
             status=status,
         ),
@@ -278,10 +299,10 @@ def ask_stream(
 ):
     """返回 text/event-stream：
     - event: message  data: {"delta": "..."}              逐块文字
-    - event: done     data: {"qa_id","node_id","node_name","classification_status"}
+    - event: done     data: {"qa_id","node_id","node_name","related_node_ids","mention_level","classification_status"}
     - event: error    data: {"message": "..."}
 
-    历史上下文只用于模型理解，不随 SSE 下发给前端；前端只展示当前这一轮结果。
+    历史上下文只用于模型理解，不随 SSE 下发；related_node_ids 随 done 返回前端。
     """
     _, by_id, candidates, uncategorized = _load_subject_nodes(db, req.subject_id)
     effective_mock = (

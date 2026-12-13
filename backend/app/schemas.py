@@ -35,10 +35,14 @@ class AskRequest(BaseModel):
 
 
 class ClassificationInfo(BaseModel):
-    node_id: int | None = Field(None, description="命中的知识点 ID")
-    node_name: str | None = Field(None, description="命中的知识点名称")
+    node_id: int | None = Field(None, description="核心知识点 ID（原 primary_node_id）")
+    node_name: str | None = Field(None, description="核心知识点名称")
     path: str | None = Field(None, description="从根到该节点的路径")
     confidence: float | None = Field(None, description="归类置信度 0~1")
+    related_node_ids: list[int] = Field(
+        default_factory=list, description="回答中顺带提及的相关知识点 ID 列表（可为空）"
+    )
+    mention_level: str = Field("primary", description="提及级别，固定 primary")
     reason: str | None = Field(None, description="归类理由")
     status: str = Field(..., description="auto 或 fallback_unclassified")
 

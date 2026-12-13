@@ -1,16 +1,18 @@
 """大模型调用与归类编排服务。
 
-供 API 路由（qa.py）复用：构造「回答 + 归类」提示词、解析模型输出、Mock 归类，
+供 API 路由（qa.py）复用：构造「回答 + 三级归类」提示词、解析模型输出、Mock 归类，
 以及同步 / 异步（流式）调用华为云 MaaS（OpenAI 兼容接口）。
+
+三级归类语义（P1）：
+  - primary_node_id   用户真正在问的核心知识点；
+  - related_node_ids  回答中顺带提到、与核心相关的知识点 ID 列表（可为空）；
+  - mention_level     固定 "primary"。
+normalize_classification() 把模型返回（或 Mock）的 JSON 规范成统一结构，供 qa.py 落库/返回。
 
 多轮上下文：build_messages() 会把历史问答（按时间正序）拼成 user/assistant 对，
 再追加当前问题，一并交给模型理解；历史仅作上下文，不返回给前端。
 
-配置统一由 _client_kwargs() 从 settings 读取并规范化：
-  - strip() 去掉 .env 里误留的首尾空格、换行(CRLF/BOM)；
-  - rstrip('/') 去掉 base_url 尾部斜杠，避免拼出 //chat/completions；
-  - 拦截 your-api-key / your-maas-endpoint 等占位值，避免把占位符发出去导致 401。
-
+配置统一由 _client_kwargs() 从 settings 读取并规范化。
 本模块不依赖数据库；节点以轻量 dict 列表传入：
     {"id": int, "name": str, "parent_id": int | None, "is_uncategorized": bool}
 """
@@ -99,18 +101,29 @@ def build_candidate_text(candidates: list, by_id: dict) -> str:
 
 
 def build_prompt(candidate_text: str) -> str:
-    """构造「先回答、后输出归类 JSON」的系统提示词。"""
+    """构造「先回答、后三级归类」的系统提示词。"""
     return (
         "你是一名学习助手。请先用通俗易懂的中文简洁准确地回答学生的问题。\n"
-        "回答结束后，再判断该问题最适合挂载到下面知识清单中的哪一个知识点。\n"
+        "回答结束后，再做三级归类：判断用户真正在问的『核心知识点』，以及回答中顺带提到、"
+        "与核心相关的『其他知识点』。\n"
         "如果用户是在追问历史对话，请结合上下文理解其真实意图后再作答与归类。\n\n"
         "知识清单（格式：节点ID | 节点名称 | 层级路径）：\n"
         f"{candidate_text}\n\n"
         "最后严格输出一个 JSON 代码块（JSON 之后不要再有任何文字）：\n"
         "```json\n"
-        '{"node_id": <整数或 null>, "node_name": "<名称或空串>", "confidence": <0~1>, "reason": "<一句话理由>"}\n'
+        "{\n"
+        '  "primary_node_id": <核心知识点ID，整数或 null>,\n'
+        '  "primary_confidence": <0~1>,\n'
+        '  "related_node_ids": [<顺带提及的相关知识点ID>, ...],\n'
+        '  "mention_level": "primary",\n'
+        '  "reason": "<一句话理由>"\n'
+        "}\n"
         "```\n"
-        "规则：node_id 只能从清单中选择，禁止编造；若确实无法匹配，node_id 返回 null。\n"
+        "规则：\n"
+        "1) primary_node_id 只能从清单中选择，禁止编造；无法匹配时返回 null，"
+        "此时 related_node_ids 返回空数组 []；\n"
+        "2) related_node_ids 只填回答中确实提到、且与核心相关的知识点，可为空数组，禁止编造；\n"
+        '3) mention_level 固定填 "primary"。\n'
     )
 
 
@@ -148,6 +161,45 @@ def extract_json(text: str):
         return json.loads(raw)
     except (json.JSONDecodeError, ValueError):
         return None
+
+
+def normalize_classification(data) -> dict:
+    """把模型返回（或 Mock）的归类 JSON 规范成统一结构，容错缺失/类型错误的字段。
+
+    返回：
+        {
+            "primary_node_id": int | None,
+            "primary_confidence": float | None,
+            "related_node_ids": list[int],   # 去重、且排除与主节点相同
+            "mention_level": "primary",
+            "reason": str | None,
+        }
+    """
+    if not isinstance(data, dict):
+        data = {}
+
+    primary = data.get("primary_node_id")
+    if not isinstance(primary, int):
+        primary = None
+
+    raw_related = data.get("related_node_ids")
+    if isinstance(raw_related, list):
+        candidates = [x for x in raw_related if isinstance(x, int)]
+    else:
+        candidates = []
+    # 排除主节点自身并去重，保持顺序
+    related = list(dict.fromkeys(x for x in candidates if x != primary))
+
+    conf = data.get("primary_confidence")
+    conf = float(conf) if isinstance(conf, (int, float)) else None
+
+    return {
+        "primary_node_id": primary,
+        "primary_confidence": conf,
+        "related_node_ids": related,
+        "mention_level": data.get("mention_level") or "primary",
+        "reason": data.get("reason"),
+    }
 
 
 def strip_classification_block(text: str) -> str:
@@ -243,16 +295,18 @@ def _pick_mock_node(question: str, candidates: list) -> dict:
 
 
 def mock_outcome(question: str, candidates: list) -> dict:
-    """生成一份 Mock 的「回答 + 归类」结果（不联网）。"""
+    """生成一份 Mock 的「回答 + 三级归类」结果（不联网）。"""
     node = _pick_mock_node(question, candidates)
+    related = [n["id"] for n in candidates if n["id"] != node["id"]][:1]
     answer = (
         f"（Mock 演示回答）你问的是「{question}」。\n"
         f"该问题与「{node['name']}」相关。当前为 Mock 模式，未调用真实大模型，仅用于演示完整链路。"
     )
     return {
         "answer": answer,
-        "node_id": node["id"],
-        "node_name": node["name"],
-        "confidence": 0.9,
+        "primary_node_id": node["id"],
+        "primary_confidence": 0.9,
+        "related_node_ids": related,
+        "mention_level": "primary",
         "reason": "（Mock 模式）根据关键词模拟匹配",
     }
