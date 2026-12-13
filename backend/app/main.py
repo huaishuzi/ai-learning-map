@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.config import settings
+from app.core.limiter import RATE_LIMIT_AVAILABLE, limiter
 from app.database import Base, engine
 from app.routers import auth, knowledge, notebooks, notes, qa
 
@@ -41,6 +42,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ---------- 接口限流（SlowAPI） ----------
+if RATE_LIMIT_AVAILABLE:
+    from slowapi import _rate_limit_exceeded_handler
+    from slowapi.errors import RateLimitExceeded
+
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
 @app.get(f"{settings.API_PREFIX}/health", tags=["health"])

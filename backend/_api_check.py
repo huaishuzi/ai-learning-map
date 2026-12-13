@@ -17,6 +17,8 @@ def cleanup():
 def main():
     os.environ["DATABASE_URL"] = f"sqlite:///./{TEST_DB}"
     os.environ["DEBUG"] = "false"
+    # 冒烟测试会多次调用问答接口，调高限额避免被限流干扰；限流另由 _rate_limit_check.py 验证
+    os.environ["QA_RATE_LIMIT"] = "1000/minute"
     cleanup()
 
     import seed as seed_module  # 使用测试库写入演示数据（demo/demo123 已 bcrypt 哈希）

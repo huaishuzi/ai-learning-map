@@ -22,3 +22,6 @@ python-jose[cryptography]>=3.3,<4.0
 passlib[bcrypt]>=1.7.4,<2.0
 bcrypt==4.0.1                 # 固定版本，避免 passlib 1.7.4 与 bcrypt 4.1+ 的兼容告警/报错
 python-multipart>=0.0.9,<1.0  # OAuth2PasswordRequestForm 表单登录必需
+# ===== 稳定性与安全（演示防刷 / 调用重试） =====
+slowapi>=0.1.9,<0.2        # 接口限流（依赖 limits）
+tenacity>=8.2,<10.0        # 大模型调用自动重试

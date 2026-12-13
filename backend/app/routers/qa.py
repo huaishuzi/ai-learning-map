@@ -10,13 +10,14 @@ from __future__ import annotations
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.models as models
 from app.config import settings
+from app.core.limiter import limit
 from app.core.security import get_current_user
 from app.database import SessionLocal, get_db
 from app.schemas import AskRequest, AskResponse, ClassificationInfo
@@ -216,7 +217,9 @@ async def _stream_generator(
 
 # ---------------- 非流式接口 ----------------
 @router.post("/ask", response_model=AskResponse, summary="提问并自动归类（非流式，需登录）")
+@limit(settings.QA_RATE_LIMIT)
 def ask(
+    request: Request,
     req: AskRequest,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -292,7 +295,9 @@ def ask(
 
 # ---------------- 流式接口（SSE） ----------------
 @router.post("/ask/stream", summary="提问并自动归类（SSE 流式，需登录）")
+@limit(settings.QA_RATE_LIMIT)
 def ask_stream(
+    request: Request,
     req: AskRequest,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),

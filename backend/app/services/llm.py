@@ -19,7 +19,25 @@ normalize_classification() 把模型返回（或 Mock）的 JSON 规范成统一
 from __future__ import annotations
 
 import json
+import logging
 import re
+
+from app.config import settings
+
+try:
+    from tenacity import (
+        before_sleep_log,
+        retry,
+        retry_if_exception,
+        stop_after_attempt,
+        wait_fixed,
+    )
+
+    _HAS_TENACITY = True
+except ImportError:  # 未安装 tenacity 时降级为直接调用（无重试）
+    _HAS_TENACITY = False
+
+logger = logging.getLogger(__name__)
 
 # Mock 模式关键词提示（用于无 Key 演示时“看起来合理”地命中节点）
 MOCK_KEYWORD_HINTS = [
@@ -79,6 +97,59 @@ def _format_error(exc: Exception, kwargs: dict) -> str:
             f"api_key={_mask(kwargs['api_key'])}"
         )
     return msg
+
+
+# ---------------- 重试与底层调用 ----------------
+def _is_retryable(exc: Exception) -> bool:
+    """判断异常是否值得重试：超时 / 连接异常 / 5xx（429 限流也重试）。"""
+    try:
+        from openai import APIConnectionError, APIStatusError, APITimeoutError
+    except ImportError:  # pragma: no cover - openai 未安装时无从判断
+        return isinstance(exc, TimeoutError)
+
+    if isinstance(exc, (APITimeoutError, APIConnectionError, TimeoutError)):
+        return True
+    if isinstance(exc, APIStatusError):
+        return exc.status_code >= 500 or exc.status_code == 429
+    return False
+
+
+def _with_retry(func):
+    """给底层 API 调用套上 tenacity 重试。
+
+    - 仅对超时 / 连接异常 / 5xx 重试；
+    - 重试 LLM_MAX_RETRIES 次（默认 2 次），间隔 LLM_RETRY_WAIT_SECONDS 秒（默认 1 秒）；
+    - 重试耗尽后原样抛出（reraise=True），由 call_model / astream_model 统一转成错误信息；
+    - 未安装 tenacity 时原样返回函数，不影响主流程。
+    """
+    if not _HAS_TENACITY:
+        return func
+    return retry(
+        retry=retry_if_exception(_is_retryable),
+        stop=stop_after_attempt(1 + max(0, settings.LLM_MAX_RETRIES)),
+        wait=wait_fixed(settings.LLM_RETRY_WAIT_SECONDS),
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+        reraise=True,
+    )(func)
+
+
+def _create_completion(client, model: str, messages: list):
+    """同步非流式请求（重试包装的最小单元，便于测试替换）。"""
+    return client.chat.completions.create(
+        model=model,
+        temperature=0.3,
+        messages=messages,
+    )
+
+
+async def _open_stream(client, model: str, messages: list):
+    """建立异步流式请求（重试只覆盖「建流」，避免重复输出已推送内容）。"""
+    return await client.chat.completions.create(
+        model=model,
+        temperature=0.3,
+        stream=True,
+        messages=messages,
+    )
 
 
 # ---------------- 路径 / 提示词 / 解析 ----------------
@@ -228,11 +299,8 @@ def call_model(question: str, candidate_text: str, history: list | None = None):
             base_url=kwargs["base_url"],
             timeout=kwargs["timeout"],
         )
-        resp = client.chat.completions.create(
-            model=kwargs["model"],
-            temperature=0.3,
-            messages=build_messages(question, candidate_text, history),
-        )
+        messages = build_messages(question, candidate_text, history)
+        resp = _with_retry(_create_completion)(client, kwargs["model"], messages)
         return resp.choices[0].message.content or "", None
     except Exception as exc:  # noqa: BLE001
         return None, _format_error(exc, kwargs)
@@ -258,13 +326,9 @@ async def astream_model(question: str, candidate_text: str, history: list | None
         base_url=kwargs["base_url"],
         timeout=kwargs["timeout"],
     )
+    messages = build_messages(question, candidate_text, history)
     try:
-        stream = await client.chat.completions.create(
-            model=kwargs["model"],
-            temperature=0.3,
-            stream=True,
-            messages=build_messages(question, candidate_text, history),
-        )
+        stream = await _with_retry(_open_stream)(client, kwargs["model"], messages)
         async for chunk in stream:
             choices = getattr(chunk, "choices", None)
             if not choices:

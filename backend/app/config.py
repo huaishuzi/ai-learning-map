@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     MAAS_API_KEY: str = ""
     MAAS_MODEL: str = "deepseek-r1"
     LLM_TIMEOUT: float = 90.0  # 秒；R1 为推理模型，首 token 可能较慢，给足余量
+    # 超时 / 5xx 时的自动重试：重试 2 次（共 3 次尝试），每次间隔 1 秒
+    LLM_MAX_RETRIES: int = 2
+    LLM_RETRY_WAIT_SECONDS: float = 1.0
+
+    # ---------- 接口限流（SlowAPI 语法：次数/时间单位） ----------
+    QA_RATE_LIMIT: str = "5/minute"  # 每个 IP 对 /qa/ask 与 /qa/ask/stream 的限额
 
     # ---------- JWT 认证 ----------
     # 生产务必用环境变量覆盖为随机长串，切勿使用默认值
