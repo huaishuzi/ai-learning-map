@@ -92,26 +92,12 @@ def _mock_pieces(text: str, size: int = 2):
 
 
 async def _model_stream(question: str, candidate_text: str):
-    """真实 MaaS 流式调用（AsyncOpenAI），逐个 token yield 文本片段。"""
-    from openai import AsyncOpenAI
+    """真实 MaaS 流式调用：统一委托 llm.astream_model。
 
-    client = AsyncOpenAI(
-        api_key=settings.MAAS_API_KEY,
-        base_url=settings.MAAS_BASE_URL,
-        timeout=settings.LLM_TIMEOUT,
-    )
-    stream = await client.chat.completions.create(
-        model=settings.MAAS_MODEL,
-        temperature=0.3,
-        stream=True,
-        messages=[
-            {"role": "system", "content": llm.build_prompt(candidate_text)},
-            {"role": "user", "content": question},
-        ],
-    )
-    async for chunk in stream:
-        if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
-            yield chunk.choices[0].delta.content
+    配置读取、strip/rstrip、占位校验、401 脱敏诊断都收敛在 llm 内，避免多处重复。
+    """
+    async for delta in llm.astream_model(question, candidate_text):
+        yield delta
 
 
 async def _stream_generator(subject_id, question, use_mock, by_id, candidates, uncategorized, user_id):

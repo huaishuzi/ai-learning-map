@@ -1,6 +1,13 @@
 """大模型调用与归类编排服务。
 
-供 API 路由（qa.py）复用：构造「回答 + 归类」提示词、解析模型输出、Mock 归类。
+供 API 路由（qa.py）复用：构造「回答 + 归类」提示词、解析模型输出、Mock 归类，
+以及同步 / 异步（流式）调用华为云 MaaS（OpenAI 兼容接口）。
+
+配置统一由 _client_kwargs() 从 settings 读取并规范化：
+  - strip() 去掉 .env 里误留的首尾空格、换行(CRLF/BOM)；
+  - rstrip('/') 去掉 base_url 尾部斜杠，避免拼出 //chat/completions；
+  - 拦截 your-api-key / your-maas-endpoint 等占位值，避免把占位符发出去导致 401。
+
 本模块不依赖数据库；节点以轻量 dict 列表传入：
     {"id": int, "name": str, "parent_id": int | None, "is_uncategorized": bool}
 """
@@ -16,6 +23,60 @@ MOCK_KEYWORD_HINTS = [
 ]
 
 
+# ---------------- 配置读取（统一入口，防坑） ----------------
+def _client_kwargs():
+    """从 settings 读取并规范化 MaaS 配置。
+
+    返回 (kwargs, None) 或 (None, 错误信息)。
+    """
+    try:
+        from app.config import settings
+    except Exception as exc:  # noqa: BLE001
+        return None, f"读取大模型配置失败：{exc}"
+
+    base_url = (settings.MAAS_BASE_URL or "").strip().rstrip("/")
+    api_key = (settings.MAAS_API_KEY or "").strip()
+    model = (settings.MAAS_MODEL or "").strip()
+    timeout = settings.LLM_TIMEOUT
+
+    if not api_key:
+        return None, "未配置 MAAS_API_KEY（请在 backend/.env 填写真实 Key）"
+    if api_key.startswith("your-"):
+        return None, "MAAS_API_KEY 仍是占位值 your-api-key，请替换为真实 Key"
+    if not base_url or "your-maas-endpoint" in base_url:
+        return None, "MAAS_BASE_URL 未正确配置（应为 https://api.modelarts-maas.com/openai/v1）"
+    if not model:
+        return None, "MAAS_MODEL 未配置"
+
+    return (
+        {"api_key": api_key, "base_url": base_url, "model": model, "timeout": timeout},
+        None,
+    )
+
+
+def _mask(key: str) -> str:
+    """密钥脱敏，便于在错误信息里核对『是否用对了 Key』而不泄露明文。"""
+    if not key:
+        return "<empty>"
+    if len(key) <= 8:
+        return "***"
+    return f"{key[:4]}...{key[-4:]}(len={len(key)})"
+
+
+def _format_error(exc: Exception, kwargs: dict) -> str:
+    """统一错误信息；401 时附上实际使用的 base_url / model / key 掩码，便于定位。"""
+    msg = f"调用大模型失败：{exc}"
+    if getattr(exc, "status_code", None) == 401:
+        msg += (
+            " | 401 诊断："
+            f"base_url={kwargs['base_url']}, "
+            f"model={kwargs['model']}, "
+            f"api_key={_mask(kwargs['api_key'])}"
+        )
+    return msg
+
+
+# ---------------- 路径 / 提示词 / 解析 ----------------
 def find_path(node: dict, by_id: dict) -> str:
     """根据 parent_id 链拼出从根到当前节点的路径。"""
     names = []
@@ -74,29 +135,26 @@ def strip_classification_block(text: str) -> str:
     return cleaned.strip()
 
 
+# ---------------- 同步调用（非流式 /qa/ask） ----------------
 def call_model(question: str, candidate_text: str):
-    """调用华为云 MaaS（OpenAI 兼容）。返回 (原始 content, 错误信息或 None)。"""
+    """同步调用华为云 MaaS（OpenAI 兼容）。返回 (原始 content, 错误信息或 None)。"""
     try:
         from openai import OpenAI
     except ImportError:
         return None, "未安装 openai 库，请先安装依赖"
 
-    try:
-        from app.config import settings
-    except Exception as exc:  # noqa: BLE001
-        return None, f"读取大模型配置失败：{exc}"
-
-    if not settings.MAAS_API_KEY or settings.MAAS_API_KEY.startswith("your-"):
-        return None, "未配置 MAAS_API_KEY"
+    kwargs, error = _client_kwargs()
+    if error:
+        return None, error
 
     try:
         client = OpenAI(
-            api_key=settings.MAAS_API_KEY,
-            base_url=settings.MAAS_BASE_URL,
-            timeout=settings.LLM_TIMEOUT,
+            api_key=kwargs["api_key"],
+            base_url=kwargs["base_url"],
+            timeout=kwargs["timeout"],
         )
         resp = client.chat.completions.create(
-            model=settings.MAAS_MODEL,
+            model=kwargs["model"],
             temperature=0.3,
             messages=[
                 {"role": "system", "content": build_prompt(candidate_text)},
@@ -105,9 +163,52 @@ def call_model(question: str, candidate_text: str):
         )
         return resp.choices[0].message.content or "", None
     except Exception as exc:  # noqa: BLE001
-        return None, f"调用大模型失败：{exc}"
+        return None, _format_error(exc, kwargs)
 
 
+# ---------------- 异步流式调用（/qa/ask/stream） ----------------
+async def astream_model(question: str, candidate_text: str):
+    """异步流式调用（AsyncOpenAI，stream=True），逐块 yield 文本片段。
+
+    配置缺失/占位时抛 RuntimeError，由上层 SSE 生成器转成 error 事件。
+    """
+    try:
+        from openai import AsyncOpenAI
+    except ImportError as exc:
+        raise RuntimeError("未安装 openai 库，请先安装依赖") from exc
+
+    kwargs, error = _client_kwargs()
+    if error:
+        raise RuntimeError(error)
+
+    client = AsyncOpenAI(
+        api_key=kwargs["api_key"],
+        base_url=kwargs["base_url"],
+        timeout=kwargs["timeout"],
+    )
+    try:
+        stream = await client.chat.completions.create(
+            model=kwargs["model"],
+            temperature=0.3,
+            stream=True,
+            messages=[
+                {"role": "system", "content": build_prompt(candidate_text)},
+                {"role": "user", "content": question},
+            ],
+        )
+        async for chunk in stream:
+            choices = getattr(chunk, "choices", None)
+            if not choices:
+                continue
+            delta = getattr(choices[0], "delta", None)
+            content = getattr(delta, "content", None) if delta else None
+            if content:
+                yield content
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(_format_error(exc, kwargs)) from exc
+
+
+# ---------------- Mock ----------------
 def _pick_mock_node(question: str, candidates: list) -> dict:
     """Mock 归类：双向子串匹配 → 关键词提示匹配 → 非根节点兜底。"""
     ql = question.strip().lower()
