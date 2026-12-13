@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Learning Map · 学习工作台</title><link rel="stylesheet" href="style.css?v=glass">
+<link rel="stylesheet" href="glass.css?v=3"><link rel="stylesheet" href="liquid.css?v=6"><link rel="stylesheet" href="node_modules/@fontsource-variable/inter/index.css"><link rel="stylesheet" href="node_modules/@fontsource-variable/newsreader/index.css"><link rel="stylesheet" href="node_modules/@fontsource-variable/noto-sans-sc/index.css"><link rel="stylesheet" href="node_modules/@fontsource-variable/noto-serif-sc/index.css"><link rel="stylesheet" href="sky.css?v=type3"></head><body>
+<header><button class="brand" data-a="home" aria-label="Learning Map 主页"><svg viewBox="0 0 32 32" width="27" fill="currentColor"><path d="M1 8 10 3V24L1 29Z M12 3 20 8V29L12 24Z M22 8 31 3V24L22 29Z"/></svg><b>Learning Map</b></button><nav></nav><div id="tools"></div></header>
+<div id="pop" hidden></div>
+<main><div id="surface"></div><aside hidden><div class="bar" id="asidehead"></div><div id="content"></div>
+<form id="talk" hidden><div id="quote"></div><textarea id="question" rows="2" maxlength="1120" placeholder="输入问题，Enter 发送" aria-label="输入问题"></textarea><div class="bar"><button type="button" id="model" data-a="settings"></button><button class="primary" aria-label="发送"><i data-icon="up"></i></button></div></form></aside></main>
+<dialog><div class="bar"><i data-icon="search"></i><input id="q" placeholder="搜索知识、章节、学习记录"><button data-a="esc">Esc</button></div><div id="results"></div></dialog>
+<div id="float" hidden></div><div role="status" id="toast" hidden></div>
+<input hidden type="file" accept=".pdf" id="file">
+<script src="book.js"></script><script src="glyphs.js"></script><script src="model.js"></script><script src="relations.js"></script><script src="graph.js?v=glass"></script><script src="reader.js?v=6"></script><script src="search.js"></script><script src="shelf.js?v=klein"></script><script src="app.js?v=5"></script><script src="chat.js"></script><script src="liquid.js?v=type"></script></body></html>

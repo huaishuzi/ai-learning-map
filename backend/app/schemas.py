@@ -30,7 +30,9 @@ class Token(BaseModel):
 # ---------- 提问相关 ----------
 class AskRequest(BaseModel):
     subject_id: int = Field(..., description="学科 ID")
-    question: str = Field(..., min_length=1, max_length=2000, description="学生的问题")
+    # 前端会把「教材位置 + 划选引用 + 上一轮摘要 + 本轮问题」拼成一个字符串提交，
+    # 长引用时 2000 字符会被 422 拦掉，这里放宽到 4000。
+    question: str = Field(..., min_length=1, max_length=4000, description="学生的问题")
     mock: bool = Field(False, description="是否强制使用 Mock 归类（不调用真实大模型）")
 
 

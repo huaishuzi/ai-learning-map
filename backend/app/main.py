@@ -35,12 +35,18 @@ app = FastAPI(
 )
 
 # 开发阶段允许前端跨域访问；生产环境建议收紧 allow_origins。
+# 前端本地服务跑在 http://127.0.0.1:5205（Learning Map 白色书架），
+# 与后端 8000 端口属于跨域，必须放开 Origin / Method / Header。
+# allow_credentials 保持 False：前端用 Authorization: Bearer 传令牌，不依赖 Cookie；
+# 若将来改成 Cookie 会话，需把 "*" 换成显式域名列表再打开 credentials。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
+    max_age=600,
 )
 
 # ---------- 接口限流（SlowAPI） ----------

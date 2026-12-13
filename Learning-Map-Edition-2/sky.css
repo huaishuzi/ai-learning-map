@@ -1,0 +1,78 @@
+/* White optical surfaces over soft daylight. Keep ink neutral. */
+:root{
+ --ink:#15191e;
+ --b:#22282e;
+ --sky:#eaf5ff;
+ --sky-line:#a6cce9;
+ --sky-ring:#87bde7;
+ --lens-white:linear-gradient(160deg,#fff,#ffffffde 70%,#f8fafb);
+ --lens-shadow:inset 0 1px 1px white,inset 0 -1px 1px #e7eaed7a,0 0 0 .6px #2d435412,0 2px 5px #2e495a1c,0 4px 12px -6px #2039481a;
+}
+body{
+ background:
+ radial-gradient(ellipse 61% 310px at 18% 2%,#dcefffbd,transparent 90%),
+ radial-gradient(ellipse 52% 270px at 92% -72px,#d2e9fe9e,transparent 94%),
+ linear-gradient(#f0f8ff,#fff clamp(400px,56vh,650px))
+}
+nav,#tools button,.switch,.zoom,.readbar,#float,#pop,body:is([data-screen=reader],[data-screen=split]) :is(.readerActions,.booktitle){background-color:#ffffff62}
+nav:before,nav.sliding:before,.switch .on,.tabs .on,.primary,.white,.soft,.fake i,.marked{
+ background:var(--lens-white);box-shadow:var(--lens-shadow);color:#121519
+}
+nav button{color:#484f55}
+nav .active,nav .active:hover{color:#101215;font-weight:620}
+nav.sliding:before{box-shadow:var(--lens-shadow),0 3px 10px #363d4915}
+.primary:hover,.white:hover,.soft:hover,.switch .on:hover{color:#111;background:#fff;box-shadow:var(--lens-shadow),0 6px 14px -5px #1c253428}
+.primary{font-weight:600}
+.marked svg{fill:#aad5f6;stroke:#4f6678}
+
+.hero h2,.hero p,.eyebrow{color:var(--ink)}
+.eyebrow{color:#536574}
+/* All routes and split panes share a single stationary wash. */
+.library,.card,.recent,.stage,.workbar,#reader,#graph,.key,
+body:is([data-screen=reader],[data-screen=split]) .workbar{background:transparent}
+#paper{background:#fff}
+#surface{mask-image:linear-gradient(#0003,#000 var(--top))}
+body:is([data-screen=reader],[data-screen=split]) #surface{mask-image:none}
+aside{background:linear-gradient(170deg,#f8fcffea,#fffffff5 345px);backdrop-filter:blur(26px)}
+.hero{background:linear-gradient(115deg,#ffffffc4,#ffffff6e);border:1px solid #fff;box-shadow:0 6px 26px #4465800a,0 0 0 1px #486f8e0a}
+#paper{box-shadow:0 2px 16px #244d7310,0 0 0 .5px #36465a0b}
+.key{text-shadow:0 0 6px #fff,0 0 3px #fff}
+.world line,.mini line{stroke:var(--sky-line)}
+#arr path{stroke:#82afd1}
+.pin b{border-color:#8dbddf;box-shadow:0 0 0 4px #f7fbff}
+.live b,.core b{background:#98c9f0;border-color:white;outline-color:#84b7de}
+.core b{box-shadow:0 0 0 9px #a4d7fd38,0 2px 20px #69b6ef45}
+.leaf,.leaf:hover{background:var(--sky-ring);box-shadow:0 0 0 4px #e2f2ff}
+.leaf:before{background:var(--sky-line)}
+.user{background:var(--sky);color:var(--ink)}
+blockquote{border-left-color:var(--sky-line)}
+::selection,.textLayer ::selection{background:#93cbfa69}
+.bookMeta .progress{display:inline-flex;align-items:center;gap:7px;color:#68737e;font-weight:450}
+.progress:before{content:'';width:14px;height:14px;flex:none;border-radius:50%;background:conic-gradient(var(--sky-ring) var(--read),#e4edf4 0);mask:radial-gradient(closest-side,transparent 64%,black 70%)}
+@media(forced-colors:active){nav .active,.switch .on,.primary{color:HighlightText;background:Highlight}}
+.cover img:not([src]){visibility:hidden}
+
+:root{
+ --font:'Inter Variable','Noto Sans SC Variable','PingFang SC','Microsoft YaHei UI',sans-serif;
+ --display:'Newsreader Variable','Noto Serif SC Variable','Songti SC',serif;
+}
+body{font-synthesis:none;letter-spacing:.006em}
+.library h1,.wrap h1,.wrap>.bar>h2{
+ font-family:var(--font);font-weight:620;font-size:clamp(32px,2.65vw,42px);
+ letter-spacing:-.025em;line-height:1.4
+}
+.hero h2,.volumeDesc h2,.shelf h1{
+ font-family:var(--display);font-weight:510;letter-spacing:-.032em;line-height:1.13
+}
+.hero h2{font-size:clamp(40px,4.55cqw,56px);margin:15px 0 5px}
+.volumeDesc h2{font-size:clamp(21px,2.2vw,30px)}
+.volumeDesc p,.bookMeta,small{font-weight:420;letter-spacing:.006em}
+nav button{font-weight:480;letter-spacing:.018em}
+nav .active,nav .active:hover{font-weight:625}
+.card h2,.recent h2,.stage h2,#content h2{font-family:var(--display);font-weight:650;letter-spacing:.015em}
+.stage em{font:500 27px/1.35 var(--display);color:#40566d}
+#content p,.row{font-weight:410;line-height:1.78}
+.pin span{font-weight:475}
+.core span,.primary{font-weight:590}
+#page,.percent,.bookMeta{font-variant-numeric:tabular-nums}
+@container(max-width:510px){.volumeDesc h2{font-size:18px}.hero h2{font-size:36px}}

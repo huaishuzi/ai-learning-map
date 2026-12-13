@@ -39,6 +39,11 @@ except ImportError:  # 未安装 tenacity 时降级为直接调用（无重试�
 
 logger = logging.getLogger(__name__)
 
+# 大模型单次请求超时（秒）。
+# 前端本地服务（127.0.0.1:5205）在 60 秒会主动断开，后端保留到 90 秒，
+# 保证长文本推理也能完整生成并落库，不会出现「前端已报错、后端还在跑」的半截状态。
+DEFAULT_LLM_TIMEOUT = 90.0
+
 # Mock 模式关键词提示（用于无 Key 演示时“看起来合理”地命中节点）
 MOCK_KEYWORD_HINTS = [
     "按键", "GPIO", "LED", "PWM", "定时", "中断", "串口", "UART", "ADC",
@@ -60,7 +65,8 @@ def _client_kwargs():
     base_url = (settings.MAAS_BASE_URL or "").strip().rstrip("/")
     api_key = (settings.MAAS_API_KEY or "").strip()
     model = (settings.MAAS_MODEL or "").strip()
-    timeout = settings.LLM_TIMEOUT
+    # 统一按 90 秒兜底：即使 settings 未配置或配成 0，也不会退回 SDK 默认的超长等待。
+    timeout = float(settings.LLM_TIMEOUT or DEFAULT_LLM_TIMEOUT)
 
     if not api_key:
         return None, "未配置 MAAS_API_KEY（请在 backend/.env 填写真实 Key）"
@@ -298,6 +304,10 @@ def call_model(question: str, candidate_text: str, history: list | None = None):
             api_key=kwargs["api_key"],
             base_url=kwargs["base_url"],
             timeout=kwargs["timeout"],
+            # 重试统一交给 tenacity（_with_retry）控制；
+            # 关掉 SDK 自带重试，避免「SDK 2 次 × tenacity 2 次」叠加成 9 次请求，
+            # 让最坏耗时从 90 秒级放大到十几分钟。
+            max_retries=0,
         )
         messages = build_messages(question, candidate_text, history)
         resp = _with_retry(_create_completion)(client, kwargs["model"], messages)
@@ -325,6 +335,8 @@ async def astream_model(question: str, candidate_text: str, history: list | None
         api_key=kwargs["api_key"],
         base_url=kwargs["base_url"],
         timeout=kwargs["timeout"],
+        # 同上：重试由 tenacity 统一负责，避免与 SDK 自带重试叠加。
+        max_retries=0,
     )
     messages = build_messages(question, candidate_text, history)
     try:

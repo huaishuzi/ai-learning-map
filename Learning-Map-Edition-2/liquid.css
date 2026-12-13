@@ -1,0 +1,95 @@
+/* Two surfaces: a transmitting core and a narrow, light-catching bevel. */
+html,body{overflow:clip;height:100%}
+body{background:#fff}
+.library{background:radial-gradient(ellipse 56% 155px at 55% 0,rgba(208,216,226,.24),transparent 88%),radial-gradient(ellipse 25% 156px at 95% 0,#eeeae77a,transparent)}
+:is(body[data-screen=reader],body[data-screen=split]) :is(.readerActions,.booktitle),nav,#tools button,.switch,.zoom,.readbar,#float,#pop,dialog{
+ --angle:128deg;--light:25% -12%;--frost:3px;
+ border:0;
+ background:
+  radial-gradient(ellipse 65% 120% at var(--light),#fff9,transparent 72%),
+  linear-gradient(var(--angle),#ffffff7a,#f3f5f82b 32%,#e1e4e841 74%,#ffffff94);
+ box-shadow:
+  inset 0 1px 1px 0 #fff,
+  inset 0 -1px 1.2px #ffffffee,
+  inset 1.3px 2.1px 3.5px -1.2px #2633473b,
+  inset -1px -2.4px 4px -1.8px #242a3d36,
+  0 0 0 .7px #34384116,
+  0 1px 3px #1b26350d,
+  0 6px 14px -5px #27334724,
+  0 14px 28px -13px #1b25381a;
+ -webkit-backdrop-filter:saturate(1.32) blur(8px);
+ backdrop-filter:saturate(1.35) blur(var(--frost)) var(--bend,brightness(1));
+}
+#tools button,.switch,.zoom{position:relative}
+.zoom{position:absolute}
+:is(body[data-screen=reader],body[data-screen=split]) :is(.readerActions,.booktitle):after,nav:after,#tools button:after,.switch:after,.zoom:after,.readbar:after,#float:after,#pop:after,dialog:after{
+ content:"";pointer-events:none;position:absolute;inset:0;border-radius:inherit;padding:1.45px;
+ background:radial-gradient(ellipse 26% 42% at var(--shine,18% 0%),#fff 14%,#fff0),linear-gradient(var(--angle),#fff 4%,#fffe 17%,#ffffff0f 34%,#ffffffa8 53%,#ffffff30 69%,#fff 90%);
+ -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+ -webkit-mask-composite:xor;mask-composite:exclude;
+}
+nav{padding:6px;--start:6px;--width:60px}
+nav:before{
+ content:'';pointer-events:none;position:absolute;left:0;top:5px;bottom:5px;
+ transform:translateX(var(--start));width:var(--width);opacity:var(--visible,0);border-radius:100px;
+ background:linear-gradient(165deg,#90939d31,#b1b4bd44 64%,#dbdce24a);
+ box-shadow:inset 0 1px 1px #ffffffed,inset 0 -1px 1px #ffffffd9,0 0 0 .55px #3639451c,0 1px 3px #15191e10;
+ transition:transform .37s cubic-bezier(.22,.85,.25,1.12),width .26s ease,opacity .15s
+}
+nav button{font-weight:500;padding:0 clamp(16px,1.5vw,26px)}
+nav .active,nav .active:hover{background:none;box-shadow:none;font-weight:600}
+nav button:hover,#tools button:hover{background-color:#565d6810}
+#tools button:active,nav button:active,.readbar button:active,.switch button:active{scale:.93}
+nav button,#tools button{transition:scale .18s,background-color .18s}
+#tools button{background-color:#ffffff08}
+#pop,#float,dialog{--frost:13px;background-color:rgba(255,255,255,.58)}
+#pop{width:min(258px,95vw);box-shadow:0 12px 45px -5px #17253f2b,inset 0 0 5px #fafafa,0 0 0 .6px #15161c12}
+dialog{box-shadow:0 24px 105px #20273133,inset 0 0 5px #fff}
+.switch .on{background:#7f86951e;box-shadow:inset 0 1px 2px #1c203410,0 1px 1px #fffc}
+.readbar{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:2;width:max-content;max-width:calc(100% - 12px);border-radius:32px;padding:5px 10px;--frost:3px;background-color:#ffffff45}
+#viewport{padding-top:72px;scroll-padding-top:74px}
+.readbar #page{background:#ffffff68;border:0;box-shadow:inset 0 1px 3px #15161914,0 1px 1px #fff8;border-radius:22px}
+.readbar small{color:#414246}
+#reader{background:#f5f5f6}
+@media(max-width:825px){nav button{padding:0 12px}}
+@media(max-width:590px){nav button{padding:0 9px}nav{padding:5px}.readbar{padding:5px 7px}}
+@media(max-width:370px){nav button{padding:0 7px}.readbar button{padding:5px 4px}}
+@media(prefers-reduced-motion:reduce){nav:before,nav button,#tools button{transition:none}}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ nav,#tools button,.switch,.zoom,.readbar,#pop,#float,dialog{background:#fafafa;backdrop-filter:none;border:1px solid #999}
+}
+
+nav{touch-action:pan-y;user-select:none}
+nav button{position:relative}
+nav.sliding:before{transition:scale .13s;scale:1 1.075;background:linear-gradient(165deg,#ffffffda,#c6c9cf99);box-shadow:inset 0 1px 2px #fff,inset 0 -2px 4px #ffffffec,0 2px 6px #14182a27}
+nav.sliding button{pointer-events:none}
+#pop{animation:openGlass .24s cubic-bezier(.22,.8,.25,1)}
+@keyframes openGlass{from{opacity:.2;scale:.88}to{opacity:1;scale:1}}
+.readerActions{display:flex;align-items:center}
+body:is([data-screen=reader],[data-screen=split]){--top:0px}
+body:is([data-screen=reader],[data-screen=split]) header{display:none}
+.views{position:relative}
+body:is([data-screen=reader],[data-screen=split]) .workbar{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:14px;background:#f5f5f6;border:0;padding:14px 22px}
+body:is([data-screen=reader],[data-screen=split]) .workbar .switch{position:absolute;left:50%;transform:translateX(-50%);z-index:3}
+body:is([data-screen=reader],[data-screen=split]) .readerActions{display:flex;position:relative;border-radius:30px;justify-self:end;grid-column:4;padding:3px}
+body:is([data-screen=reader],[data-screen=split]) .readerActions button{display:flex;padding:8px 12px;border-radius:26px}
+body:is([data-screen=reader],[data-screen=split]) .booktitle{display:flex;position:relative;padding:9px 16px 9px 11px;gap:4px}
+body:is([data-screen=reader],[data-screen=split]) #location{max-width:calc(50vw - 270px)}
+body:is([data-screen=reader],[data-screen=split]) aside{margin:0;border-radius:0}
+.readbar{top:3px;transition:opacity .2s,transform .28s cubic-bezier(.24,.78,.28,1)}
+#viewport{padding-top:60px}
+#reader.quiet .readbar{opacity:0;transform:translate(-50%,-14px) scale(.86);pointer-events:none}
+.wake{position:absolute;top:5px;right:3px;left:auto;background:#ffffffc9;box-shadow:0 1px 5px #0002,inset 0 1px 1px white;border-radius:30px;padding:5px 1px;z-index:3;backdrop-filter:blur(6px);transition:opacity .22s}
+.wake svg{width:15px;height:15px}
+#reader:not(.quiet) .wake{visibility:hidden;opacity:0}
+@container(max-width:930px){body:is([data-screen=reader],[data-screen=split]) #location{display:none}}
+@container(max-width:600px){
+ body:is([data-screen=reader],[data-screen=split]) .workbar{padding:11px 9px}
+ body:is([data-screen=reader],[data-screen=split]) .booktitle{padding:9px}
+ .booktitle span,.workbar .switch i{display:none}
+ body:is([data-screen=reader],[data-screen=split]) .readerActions button{padding:7px}
+ .workbar .switch button{padding:6px 9px}
+ body:is([data-screen=reader],[data-screen=split]) .workbar .switch{left:46%}
+}
+@media(max-width:760px){body:is([data-screen=reader],[data-screen=split]) aside{background:#fff;z-index:8}}
+@media(prefers-reduced-motion:reduce){#reader .readbar,nav.sliding:before,#pop,.wake{animation:none;transition:none}}
