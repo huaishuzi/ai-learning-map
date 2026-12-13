@@ -3,6 +3,9 @@
 供 API 路由（qa.py）复用：构造「回答 + 归类」提示词、解析模型输出、Mock 归类，
 以及同步 / 异步（流式）调用华为云 MaaS（OpenAI 兼容接口）。
 
+多轮上下文：build_messages() 会把历史问答（按时间正序）拼成 user/assistant 对，
+再追加当前问题，一并交给模型理解；历史仅作上下文，不返回给前端。
+
 配置统一由 _client_kwargs() 从 settings 读取并规范化：
   - strip() 去掉 .env 里误留的首尾空格、换行(CRLF/BOM)；
   - rstrip('/') 去掉 base_url 尾部斜杠，避免拼出 //chat/completions；
@@ -96,10 +99,11 @@ def build_candidate_text(candidates: list, by_id: dict) -> str:
 
 
 def build_prompt(candidate_text: str) -> str:
-    """构造「先回答、后输出归类 JSON」的提示词。"""
+    """构造「先回答、后输出归类 JSON」的系统提示词。"""
     return (
         "你是一名学习助手。请先用通俗易懂的中文简洁准确地回答学生的问题。\n"
-        "回答结束后，再判断该问题最适合挂载到下面知识清单中的哪一个知识点。\n\n"
+        "回答结束后，再判断该问题最适合挂载到下面知识清单中的哪一个知识点。\n"
+        "如果用户是在追问历史对话，请结合上下文理解其真实意图后再作答与归类。\n\n"
         "知识清单（格式：节点ID | 节点名称 | 层级路径）：\n"
         f"{candidate_text}\n\n"
         "最后严格输出一个 JSON 代码块（JSON 之后不要再有任何文字）：\n"
@@ -108,6 +112,25 @@ def build_prompt(candidate_text: str) -> str:
         "```\n"
         "规则：node_id 只能从清单中选择，禁止编造；若确实无法匹配，node_id 返回 null。\n"
     )
+
+
+def build_messages(question: str, candidate_text: str, history: list | None = None) -> list:
+    """组装 chat 消息：system(含知识清单与归类要求) + 历史多轮 + 当前问题。
+
+    history：按时间正序排列的 [{"question": ..., "answer": ...}]（不含当前这轮）。
+    每条历史拼成一对 user / assistant 消息；空字段自动跳过。
+    历史仅用于让模型理解上下文，不会返回给前端。
+    """
+    messages = [{"role": "system", "content": build_prompt(candidate_text)}]
+    for item in history or []:
+        prev_q = (item.get("question") or "").strip()
+        prev_a = (item.get("answer") or "").strip()
+        if prev_q:
+            messages.append({"role": "user", "content": prev_q})
+        if prev_a:
+            messages.append({"role": "assistant", "content": prev_a})
+    messages.append({"role": "user", "content": question})
+    return messages
 
 
 def extract_json(text: str):
@@ -136,7 +159,7 @@ def strip_classification_block(text: str) -> str:
 
 
 # ---------------- 同步调用（非流式 /qa/ask） ----------------
-def call_model(question: str, candidate_text: str):
+def call_model(question: str, candidate_text: str, history: list | None = None):
     """同步调用华为云 MaaS（OpenAI 兼容）。返回 (原始 content, 错误信息或 None)。"""
     try:
         from openai import OpenAI
@@ -156,10 +179,7 @@ def call_model(question: str, candidate_text: str):
         resp = client.chat.completions.create(
             model=kwargs["model"],
             temperature=0.3,
-            messages=[
-                {"role": "system", "content": build_prompt(candidate_text)},
-                {"role": "user", "content": question},
-            ],
+            messages=build_messages(question, candidate_text, history),
         )
         return resp.choices[0].message.content or "", None
     except Exception as exc:  # noqa: BLE001
@@ -167,7 +187,7 @@ def call_model(question: str, candidate_text: str):
 
 
 # ---------------- 异步流式调用（/qa/ask/stream） ----------------
-async def astream_model(question: str, candidate_text: str):
+async def astream_model(question: str, candidate_text: str, history: list | None = None):
     """异步流式调用（AsyncOpenAI，stream=True），逐块 yield 文本片段。
 
     配置缺失/占位时抛 RuntimeError，由上层 SSE 生成器转成 error 事件。
@@ -191,10 +211,7 @@ async def astream_model(question: str, candidate_text: str):
             model=kwargs["model"],
             temperature=0.3,
             stream=True,
-            messages=[
-                {"role": "system", "content": build_prompt(candidate_text)},
-                {"role": "user", "content": question},
-            ],
+            messages=build_messages(question, candidate_text, history),
         )
         async for chunk in stream:
             choices = getattr(chunk, "choices", None)

@@ -1,4 +1,8 @@
-"""问答路由：非流式 + 流式（SSE）提问并自动归类、落库 qa_records（需 JWT 鉴权）。"""
+"""问答路由：非流式 + 流式（SSE）提问并自动归类、落库 qa_records（需 JWT 鉴权）。
+
+支持多轮上下文：调用大模型前，先查当前用户在该学科下最近 3 条历史问答（按时间正序），
+拼进 messages 帮助模型理解追问；历史只作上下文，不返回给前端。
+"""
 from __future__ import annotations
 
 import asyncio
@@ -49,6 +53,25 @@ def _load_subject_nodes(db: Session, subject_id: int):
     return node_dicts, by_id, candidates, uncategorized
 
 
+def _load_history(db: Session, user_id: int, subject_id: int, limit: int = 3) -> list:
+    """查询当前用户在该学科下最近 limit 条历史问答，返回按时间正序的
+    [{"question": ..., "answer": ...}]。
+
+    注意：调用方必须在写入本轮新记录之前调用，这样结果天然不含当前这条新记录。
+    """
+    rows = db.scalars(
+        select(models.QARecord)
+        .where(
+            models.QARecord.user_id == user_id,
+            models.QARecord.subject_id == subject_id,
+        )
+        .order_by(models.QARecord.created_at.desc(), models.QARecord.id.desc())
+        .limit(limit)
+    ).all()
+    # 倒序取出最近 N 条后，反转成时间正序，符合对话先后顺序
+    return [{"question": r.question, "answer": r.answer} for r in reversed(rows)]
+
+
 def _resolve(chosen_id, by_id: dict, uncategorized):
     """归类命中合法节点 → auto；否则兜底到“未分类”节点。"""
     chosen = by_id.get(chosen_id) if isinstance(chosen_id, int) else None
@@ -91,16 +114,18 @@ def _mock_pieces(text: str, size: int = 2):
         yield text[i:i + size]
 
 
-async def _model_stream(question: str, candidate_text: str):
-    """真实 MaaS 流式调用：统一委托 llm.astream_model。
+async def _model_stream(question: str, candidate_text: str, history: list):
+    """真实 MaaS 流式调用：统一委托 llm.astream_model（携带历史上下文）。
 
     配置读取、strip/rstrip、占位校验、401 脱敏诊断都收敛在 llm 内，避免多处重复。
     """
-    async for delta in llm.astream_model(question, candidate_text):
+    async for delta in llm.astream_model(question, candidate_text, history):
         yield delta
 
 
-async def _stream_generator(subject_id, question, use_mock, by_id, candidates, uncategorized, user_id):
+async def _stream_generator(
+    subject_id, question, use_mock, by_id, candidates, uncategorized, user_id, history
+):
     """SSE 生成器：逐块推送 message，结束后落库并推送 done；异常推送 error。"""
     model_name = "mock" if use_mock else settings.MAAS_MODEL
     display_answer = ""
@@ -118,7 +143,7 @@ async def _stream_generator(subject_id, question, use_mock, by_id, candidates, u
             raw_text = ""
             json_started = False
             emitted = 0
-            async for delta in _model_stream(question, candidate_text):
+            async for delta in _model_stream(question, candidate_text, history):
                 raw_text += delta
                 if json_started:
                     continue
@@ -190,7 +215,9 @@ def ask(
         model_name = "mock"
     else:
         candidate_text = llm.build_candidate_text(candidates, by_id)
-        content, error = llm.call_model(req.question, candidate_text)
+        # 查最近 3 条历史（本轮记录尚未 add，故不含当前新问题）
+        history = _load_history(db, current_user.id, req.subject_id)
+        content, error = llm.call_model(req.question, candidate_text, history)
         if error:
             raise HTTPException(status_code=502, detail=f"AI 服务暂不可用：{error}")
         answer = llm.strip_classification_block(content)
@@ -253,15 +280,19 @@ def ask_stream(
     - event: message  data: {"delta": "..."}              逐块文字
     - event: done     data: {"qa_id","node_id","node_name","classification_status"}
     - event: error    data: {"message": "..."}
+
+    历史上下文只用于模型理解，不随 SSE 下发给前端；前端只展示当前这一轮结果。
     """
     _, by_id, candidates, uncategorized = _load_subject_nodes(db, req.subject_id)
     effective_mock = (
         req.mock or not settings.MAAS_API_KEY or settings.MAAS_API_KEY.startswith("your-")
     )
+    # 在路由阶段（当前记录尚未落库）查历史，天然不含本轮新记录
+    history = _load_history(db, current_user.id, req.subject_id)
 
     generator = _stream_generator(
         req.subject_id, req.question, effective_mock, by_id, candidates, uncategorized,
-        current_user.id,
+        current_user.id, history,
     )
     return StreamingResponse(
         generator,
