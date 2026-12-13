@@ -212,6 +212,52 @@ def main():
         assert client.post("/api/v1/notebooks", json={"title": ""}, headers=headers).status_code == 422
         print("✅ 拼装册归属 404 / 不存在 404 / 空标题 422 通过")
 
+        # ===== 笔记片段溯源（P3）=====
+        preset_item = next(i for i in note["items"] if i["source_type"] == "preset")
+        qa_item = next(i for i in note["items"] if i["source_type"] == "qa")
+
+        # preset -> 预设块原文
+        r = client.get(f"/api/v1/notes/items/{preset_item['id']}/source", headers=headers)
+        assert r.status_code == 200, r.text
+        src = r.json()
+        assert src["source_type"] == "preset"
+        assert src["source"]["id"] == block_id
+        assert src["source"]["content"] == block_content
+        print(f"✅ 溯源 preset -> 预设块 #{block_id}（标题：{src['source']['title']}）")
+
+        # qa -> 完整问答（含原问题与完整回答）
+        r = client.get(f"/api/v1/notes/items/{qa_item['id']}/source", headers=headers)
+        assert r.status_code == 200, r.text
+        src = r.json()
+        assert src["source_type"] == "qa"
+        assert src["source"]["id"] == qa_rec_id
+        assert src["source"]["question"] and src["source"]["answer"]
+        print(f"✅ 溯源 qa -> QA#{qa_rec_id}（问题：{src['source']['question'][:12]}…）")
+
+        # 未登录 -> 401；他人片段 -> 404；片段不存在 -> 404
+        assert client.get(f"/api/v1/notes/items/{preset_item['id']}/source").status_code == 401
+        assert client.get(
+            f"/api/v1/notes/items/{preset_item['id']}/source", headers=alice_headers
+        ).status_code == 404
+        assert client.get("/api/v1/notes/items/999999/source", headers=headers).status_code == 404
+
+        # 手写片段无出处 -> 400
+        r = client.post(
+            "/api/v1/notes",
+            json={
+                "subject_id": note_subject_id,
+                "title": "纯手写笔记",
+                "items": [{"source_type": "manual", "content_snapshot": "纯手写内容"}],
+            },
+            headers=headers,
+        )
+        assert r.status_code == 201, r.text
+        manual_item_id = r.json()["items"][0]["id"]
+        assert client.get(
+            f"/api/v1/notes/items/{manual_item_id}/source", headers=headers
+        ).status_code == 400
+        print("✅ 溯源 manual -> 400 / 他人片段 404 / 不存在 404 通过")
+
     # 落库校验
     with SessionLocal() as db:
         qa_cnt = db.scalar(select(func.count()).select_from(models.QARecord))

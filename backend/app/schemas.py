@@ -156,3 +156,8 @@ class NotebookDetail(BaseModel):
     description: str | None = None
     created_at: datetime | None = None
     notes: list[NoteOut] = Field(default_factory=list, description="册内笔记列表（含片段）")
+
+# ---------- 笔记片段溯源相关 ----------
+class NoteSourceOut(BaseModel):
+    source_type: str = Field(..., description="片段来源类型：qa（AI 问答）/ preset（预设块）")
+    source: dict = Field(..., description="原始出处对象的完整内容")
