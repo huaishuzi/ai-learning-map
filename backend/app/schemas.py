@@ -100,6 +100,7 @@ class NoteItemIn(BaseModel):
 class NoteCreate(BaseModel):
     subject_id: int
     node_id: int | None = Field(None, description="笔记归属的知识点，可为空")
+    notebook_id: int | None = Field(None, description="所属拼装册，可为空（独立笔记）")
     title: str = Field(..., min_length=1, max_length=255)
     content: str | None = Field(None, description="不填则由片段快照自动拼接")
     items: list[NoteItemIn] = Field(default_factory=list, description="摘取的片段列表")
@@ -121,8 +122,37 @@ class NoteOut(BaseModel):
     user_id: int
     subject_id: int
     node_id: int | None = None
+    notebook_id: int | None = None
     title: str
     content: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     items: list[NoteItemOut] = Field(default_factory=list)
+
+
+# ---------- 拼装册（笔记本）相关 ----------
+class NotebookCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255, description="拼装册标题")
+    description: str | None = Field(None, description="简介，可选")
+
+
+class NotebookItemIn(BaseModel):
+    note_id: int = Field(..., description="要加入拼装册的笔记 ID（须属于当前用户）")
+
+
+class NotebookOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    description: str | None = None
+    created_at: datetime | None = None
+    note_count: int = Field(0, description="册内笔记数量")
+
+
+class NotebookDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    description: str | None = None
+    created_at: datetime | None = None
+    notes: list[NoteOut] = Field(default_factory=list, description="册内笔记列表（含片段）")

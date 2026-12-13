@@ -52,6 +52,7 @@ class User(Base):
 
     qa_records: Mapped[list["QARecord"]] = relationship(back_populates="user")
     notes: Mapped[list["UserNote"]] = relationship(back_populates="user")
+    notebooks: Mapped[list["Notebook"]] = relationship(back_populates="user")
 
 
 # ============================================================
@@ -197,6 +198,10 @@ class UserNote(Base):
     node_id: Mapped[Optional[int]] = mapped_column(
         BIGINT_PK, ForeignKey("knowledge_nodes.id"), nullable=True
     )
+    # 所属拼装册；为空表示它是一篇独立笔记
+    notebook_id: Mapped[Optional[int]] = mapped_column(
+        BIGINT_PK, ForeignKey("notebooks.id"), nullable=True
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     # 拼装后的 Markdown 快照（渲染用）
     content: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -208,6 +213,7 @@ class UserNote(Base):
     user: Mapped["User"] = relationship(back_populates="notes")
     subject: Mapped["Subject"] = relationship(back_populates="notes")
     node: Mapped[Optional["KnowledgeNode"]] = relationship(back_populates="notes")
+    notebook: Mapped[Optional["Notebook"]] = relationship(back_populates="notes")
     items: Mapped[list["UserNoteItem"]] = relationship(
         back_populates="note", cascade="all, delete-orphan", order_by="UserNoteItem.sort_order"
     )
@@ -235,3 +241,18 @@ class UserNoteItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
 
     note: Mapped["UserNote"] = relationship(back_populates="items")
+
+# ============================================================
+# 8. 拼装册（笔记本）
+# ============================================================
+class Notebook(Base):
+    __tablename__ = "notebooks"
+
+    id: Mapped[int] = mapped_column(BIGINT_PK, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BIGINT_PK, ForeignKey("users.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="notebooks")
+    notes: Mapped[list["UserNote"]] = relationship(back_populates="notebook")

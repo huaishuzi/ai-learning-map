@@ -155,14 +155,75 @@ def main():
         assert client.post("/api/v1/notes", json=bad, headers=headers).status_code == 400
         print("✅ 笔记非法来源类型 -> 400")
 
+        # ===== 拼装册（需 token）=====
+        assert client.get("/api/v1/notebooks").status_code == 401
+
+        r = client.post(
+            "/api/v1/notebooks",
+            json={"title": "期末复习册", "description": "把重点笔记汇总成册"},
+            headers=headers,
+        )
+        assert r.status_code == 201, r.text
+        nb = r.json()
+        assert nb["id"] > 0 and nb["note_count"] == 0 and nb["title"] == "期末复习册"
+        nb_id = nb["id"]
+        print(f"✅ POST /notebooks -> notebook_id={nb_id}")
+
+        r = client.get("/api/v1/notebooks", headers=headers)
+        assert r.status_code == 200
+        row = next(n for n in r.json() if n["id"] == nb_id)
+        assert row["note_count"] == 0
+        print("✅ GET /notebooks 初始 note_count=0")
+
+        # 把前面创建的笔记加入拼装册
+        r = client.post(
+            f"/api/v1/notebooks/{nb_id}/items", json={"note_id": note_id}, headers=headers
+        )
+        assert r.status_code == 200, r.text
+        detail = r.json()
+        assert detail["id"] == nb_id
+        assert any(n["id"] == note_id and n["notebook_id"] == nb_id for n in detail["notes"])
+        print(f"✅ POST /notebooks/{nb_id}/items -> 笔记 {note_id} 入册")
+
+        r = client.get("/api/v1/notebooks", headers=headers)
+        row = next(n for n in r.json() if n["id"] == nb_id)
+        assert row["note_count"] == 1
+        r = client.get(f"/api/v1/notebooks/{nb_id}", headers=headers)
+        assert r.status_code == 200 and len(r.json()["notes"]) == 1
+        print("✅ 列表 note_count=1 / 详情含 1 篇笔记")
+
+        # 归属校验：alice 看不到、也改不了 demo 的册子与笔记
+        r = client.post("/api/v1/auth/login", data={"username": "alice", "password": "alice123"})
+        assert r.status_code == 200, r.text
+        alice_headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        assert client.get(f"/api/v1/notebooks/{nb_id}", headers=alice_headers).status_code == 404
+        assert client.post(
+            f"/api/v1/notebooks/{nb_id}/items", json={"note_id": note_id}, headers=alice_headers
+        ).status_code == 404
+
+        # 404 / 422
+        assert client.get("/api/v1/notebooks/999999", headers=headers).status_code == 404
+        assert client.post(
+            "/api/v1/notebooks/999999/items", json={"note_id": note_id}, headers=headers
+        ).status_code == 404
+        assert client.post(
+            f"/api/v1/notebooks/{nb_id}/items", json={"note_id": 999999}, headers=headers
+        ).status_code == 404
+        assert client.post("/api/v1/notebooks", json={"title": ""}, headers=headers).status_code == 422
+        print("✅ 拼装册归属 404 / 不存在 404 / 空标题 422 通过")
+
     # 落库校验
     with SessionLocal() as db:
         qa_cnt = db.scalar(select(func.count()).select_from(models.QARecord))
         note_cnt = db.scalar(select(func.count()).select_from(models.UserNote))
         item_cnt = db.scalar(select(func.count()).select_from(models.UserNoteItem))
         user_cnt = db.scalar(select(func.count()).select_from(models.User))
-        assert qa_cnt >= 2 and note_cnt >= 1 and item_cnt >= 2 and user_cnt >= 2
-    print(f"✅ 落库：users {user_cnt} | qa_records {qa_cnt} | user_notes {note_cnt} | user_note_items {item_cnt}")
+        notebook_cnt = db.scalar(select(func.count()).select_from(models.Notebook))
+        assert qa_cnt >= 2 and note_cnt >= 1 and item_cnt >= 2 and user_cnt >= 2 and notebook_cnt >= 1
+    print(
+        f"✅ 落库：users {user_cnt} | qa_records {qa_cnt} | user_notes {note_cnt}"
+        f" | user_note_items {item_cnt} | notebooks {notebook_cnt}"
+    )
 
     engine.dispose()
     cleanup()

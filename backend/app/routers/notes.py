@@ -59,6 +59,10 @@ def create_note(
             raise HTTPException(status_code=404, detail="知识点不存在")
         if node.subject_id != req.subject_id:
             raise HTTPException(status_code=400, detail="知识点不属于该学科")
+    if req.notebook_id is not None:
+        notebook = db.get(models.Notebook, req.notebook_id)
+        if notebook is None or notebook.user_id != current_user.id:
+            raise HTTPException(status_code=404, detail="拼装册不存在")
 
     # 2) 校验片段来源类型
     for item in req.items:
@@ -74,6 +78,7 @@ def create_note(
         user_id=current_user.id,
         subject_id=req.subject_id,
         node_id=req.node_id,
+        notebook_id=req.notebook_id,
         title=req.title,
         content=content,
     )
