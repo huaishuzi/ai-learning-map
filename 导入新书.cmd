@@ -3,12 +3,12 @@ setlocal
 cd /d "%~dp0"
 set "PYTHONUTF8=1"
 set "PYTHONPATH=%CD%\.book-tools"
-python -c "import pymupdf" >nul 2>&1
-if errorlevel 1 (
+python tools\importer\import_books.py %*
+if "%errorlevel%"=="42" (
   python -m pip install --target ".book-tools" "pymupdf==2.2"
   if errorlevel 1 goto fail
+  python tools\importer\import_books.py %*
 )
-python tools\importer\import_books.py %*
 if errorlevel 1 goto fail
 echo Refresh the Studio bookshelf to see imported books.
 if "%~1"=="" pause

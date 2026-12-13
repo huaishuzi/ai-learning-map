@@ -6,7 +6,14 @@ import shutil
 import re
 import tempfile
 
-import pymupdf as pdf
+from transfer import receive
+
+try:
+    import pymupdf as pdf
+except ModuleNotFoundError:
+    pdf = None
+
+SUPPORTED = (".pdf", ".epub", ".lmap")
 from bookpack import ROOT, LIBRARY, digest, validate, read_pack
 
 
@@ -100,7 +107,11 @@ def main():
     parser.add_argument("paths", nargs="*", type=Path)
     parser.add_argument("--title", help="首次导入时指定书名")
     parser.add_argument("--author", help="首次导入时指定作者")
+    parser.add_argument("--update", action="store_true", help="备份并更新同一本书的兼容地图")
     args = parser.parse_args()
+    if args.update and (len(args.paths) != 1 or args.paths[0].suffix.lower() != ".lmap"
+                        or not args.paths[0].is_file()):
+        parser.error("更新地图时请指定单个 .lmap 文件")
     if (args.title or args.author) and (len(args.paths) != 1 or not args.paths[0].is_file()):
         parser.error("指定书名或作者时请传入单个文件")
     inbox = ROOT / "inbox"
@@ -109,14 +120,23 @@ def main():
         inbox.mkdir(exist_ok=True)
     failed = False
     for item in args.paths or [inbox]:
-        files = sorted(p for p in item.iterdir() if p.is_file() and p.suffix.lower() in (".pdf", ".epub")) if item.is_dir() else [item]
+        files = sorted(p for p in item.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED) if item.is_dir() else [item]
         if not files:
-            print("请放入 PDF 或 EPUB", item)
+            print("请放入 PDF、EPUB 或 .lmap", item)
         for path in files:
             try:
-                if path.suffix.lower() not in (".pdf", ".epub"):
-                    raise ValueError("仅支持 PDF 和 EPUB")
-                status, meta = add(path, args.title, args.author)
+                ext = path.suffix.lower()
+                if ext not in SUPPORTED:
+                    raise ValueError("仅支持 PDF、EPUB 和 .lmap")
+                if ext == ".lmap":
+                    if args.title or args.author:
+                        raise ValueError("导入 .lmap 时沿用原有书名和作者")
+                    status, meta = receive(path, LIBRARY, args.update)
+                else:
+                    if pdf is None:
+                        print("解析 PDF / EPUB 需要 PyMuPDF，请使用导入新书.cmd")
+                        return 42
+                    status, meta = add(path, args.title, args.author)
                 print(status, meta["book"], meta["pages"], "页", meta["outline"],
                       "" if meta["searchable"] else "无文字层，需 OCR", meta["id"])
             except Exception as error:

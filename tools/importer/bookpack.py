@@ -1,4 +1,4 @@
-"""Local Studio book format. No PDF runtime dependencies in the web server."""
+"""Local Studio book format shared by import, transfer and preview."""
 import hashlib
 import json
 import os
@@ -50,6 +50,10 @@ def validate(data, key):
     for i, t in enumerate(topics):
         label(t["title"])
         label(t["keywords"])
+        if "summary" in t:
+            label(t["summary"])
+        if not all(isinstance(a, list) for a in (t["refs"], t["also"], data["prior"][i])):
+            raise ValueError("主题引用或前置关系不是列表")
         if (type(t["chapter"]) != int or str(t["chapter"]) not in numbers
                 or not t["refs"] or any(n not in numbers for n in t["refs"])
                 or any(a not in ids for a in t["also"])
