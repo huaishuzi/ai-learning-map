@@ -9,11 +9,16 @@
     h2 { margin-bottom: 4px; }
     .hint { color: #888; font-size: 13px; margin-bottom: 20px; }
     .row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    .login-row { padding: 12px; background: #f5f7ff; border: 1px solid #dbe3ff; border-radius: 8px; }
     input { padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
     #sid { width: 80px; }
     #q { flex: 1; min-width: 260px; }
     button { padding: 8px 18px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font-size: 14px; cursor: pointer; }
     button:disabled { background: #9db4e8; cursor: not-allowed; }
+    .status { font-size: 13px; color: #888; }
+    .status.ok { color: #16a34a; font-weight: 600; }
+    .status.err { color: #dc2626; font-weight: 600; }
+    .token-hint { font-size: 12px; color: #999; font-family: monospace; }
     #out { background: #0f172a; color: #e2e8f0; padding: 16px; border-radius: 8px; min-height: 180px; white-space: pre-wrap; line-height: 1.6; font-size: 14px; }
     .meta { color: #93c5fd; }
     .err { color: #fca5a5; }
@@ -23,6 +28,14 @@
   <h2>🤖 AI 学习地图 · 流式问答演示</h2>
   <div class="hint">后端需先启动：<code>uvicorn app.main:app --reload</code>（本项目已在 CORS 中允许跨域）。</div>
 
+  <!-- 登录区：接口已加 JWT 鉴权，提问前必须先拿 Token -->
+  <div class="row login-row">
+    <button id="loginBtn">🔑 一键登录获取 Token</button>
+    <span id="loginStatus" class="status">未登录</span>
+    <span id="tokenHint" class="token-hint"></span>
+  </div>
+
+  <!-- 提问区 -->
   <div class="row">
     <label>学科ID <input id="sid" type="number" value="1" /></label>
     <input id="q" type="text" value="按键抖动怎么消除" />
@@ -36,8 +49,74 @@
     const API = "http://127.0.0.1:8000"; // 若同源部署可改为空字符串
     const out = document.getElementById("out");
     const btn = document.getElementById("btn");
+    const loginBtn = document.getElementById("loginBtn");
+    const loginStatus = document.getElementById("loginStatus");
+    const tokenHint = document.getElementById("tokenHint");
+
+    // Token 存内存 + localStorage（刷新页面后仍保持登录）
+    let token = localStorage.getItem("access_token") || "";
+
+    function maskToken(t) {
+      if (!t) return "";
+      if (t.length <= 16) return "***";
+      return t.slice(0, 8) + "..." + t.slice(-6);
+    }
+
+    function renderLoginState() {
+      if (token) {
+        loginStatus.textContent = "已登录 ✅";
+        loginStatus.className = "status ok";
+        loginBtn.textContent = "🔄 重新登录";
+        tokenHint.textContent = "Token: " + maskToken(token);
+      } else {
+        loginStatus.textContent = "未登录";
+        loginStatus.className = "status";
+        loginBtn.textContent = "🔑 一键登录获取 Token";
+        tokenHint.textContent = "";
+      }
+    }
+
+    // 调用 /api/v1/auth/login（账号 demo / 密码 demo123）拿 JWT
+    async function login() {
+      loginBtn.disabled = true;
+      loginStatus.textContent = "登录中…";
+      loginStatus.className = "status";
+      try {
+        const resp = await fetch(`${API}/api/v1/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ username: "demo", password: "demo123" }),
+        });
+        if (!resp.ok) {
+          const txt = await resp.text();
+          throw new Error(`HTTP ${resp.status} ${txt}`);
+        }
+        const data = await resp.json();
+        token = data.access_token;
+        localStorage.setItem("access_token", token);
+        renderLoginState();
+      } catch (e) {
+        token = "";
+        localStorage.removeItem("access_token");
+        loginStatus.textContent = "登录失败 ❌";
+        loginStatus.className = "status err";
+        tokenHint.textContent = String(e);
+        out.innerHTML =
+          `<span class="err">登录失败：${e}\n` +
+          `（请确认后端已启动，且已运行 python seed.py --reset 生成 demo/demo123）</span>`;
+      } finally {
+        loginBtn.disabled = false;
+      }
+    }
+
+    loginBtn.addEventListener("click", login);
 
     btn.addEventListener("click", async () => {
+      if (!token) {
+        out.innerHTML = '<span class="err">请先点击顶部「🔑 一键登录获取 Token」</span>';
+        return;
+      }
+
       const subjectId = parseInt(document.getElementById("sid").value, 10);
       const question = document.getElementById("q").value;
       const mock = document.getElementById("mock").checked;
@@ -48,9 +127,23 @@
       try {
         const resp = await fetch(`${API}/api/v1/qa/ask/stream`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            // 关键：带上 Bearer Token，否则会被 JWT 鉴权拦截返回 401
+            "Authorization": "Bearer " + token,
+          },
           body: JSON.stringify({ subject_id: subjectId, question, mock }),
         });
+
+        if (resp.status === 401) {
+          // Token 失效：清掉并提示重新登录
+          token = "";
+          localStorage.removeItem("access_token");
+          renderLoginState();
+          out.innerHTML = '<span class="err">401：登录已失效，请点击顶部按钮重新登录</span>';
+          btn.disabled = false;
+          return;
+        }
 
         if (!resp.ok) {
           out.textContent = "请求失败：HTTP " + resp.status;
@@ -103,6 +196,9 @@
         out.innerHTML += `<span class="err">\n\n❌ 出错：${payload.message}</span>`;
       }
     }
+
+    // 页面加载即根据已保存的 Token 渲染登录状态
+    renderLoginState();
   </script>
 </body>
 </html>
