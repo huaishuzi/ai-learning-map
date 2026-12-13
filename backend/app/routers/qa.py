@@ -12,7 +12,7 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 import app.models as models
@@ -20,7 +20,7 @@ from app.config import settings
 from app.core.limiter import limit
 from app.core.security import get_current_user
 from app.database import SessionLocal, get_db
-from app.schemas import AskRequest, AskResponse, ClassificationInfo
+from app.schemas import AskRequest, AskResponse, ClassificationInfo, QARecordOut
 from app.services import llm
 
 router = APIRouter(prefix="/qa", tags=["qa"])
@@ -329,3 +329,33 @@ def ask_stream(
             "X-Accel-Buffering": "no",
         },
     )
+
+# ---------------- 问答记录查询（支持关键词搜索） ----------------
+@router.get(
+    "/records",
+    response_model=list[QARecordOut],
+    summary="查询我的问答记录（支持 keyword 模糊搜索，需登录）",
+)
+def list_qa_records(
+    keyword: str | None = None,
+    subject_id: int | None = None,
+    limit: int = 20,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """按创建时间倒序返回当前用户的问答记录，可选按学科过滤、按关键词模糊搜索。"""
+    stmt = select(models.QARecord).where(models.QARecord.user_id == current_user.id)
+    if subject_id is not None:
+        stmt = stmt.where(models.QARecord.subject_id == subject_id)
+    if keyword and keyword.strip():
+        pattern = f"%{keyword.strip()}%"
+        stmt = stmt.where(
+            or_(
+                models.QARecord.question.like(pattern),
+                models.QARecord.answer.like(pattern),
+            )
+        )
+    stmt = stmt.order_by(
+        models.QARecord.created_at.desc(), models.QARecord.id.desc()
+    ).limit(max(1, min(limit, 100)))
+    return db.scalars(stmt).all()

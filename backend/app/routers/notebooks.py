@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session, selectinload
 import app.models as models
 from app.core.security import get_current_user
 from app.database import get_db
-from app.schemas import NotebookCreate, NotebookDetail, NotebookItemIn, NotebookOut
+from app.schemas import (
+    NotebookCreate,
+    NotebookDetail,
+    NotebookExportOut,
+    NotebookItemIn,
+    NotebookOut,
+)
 
 router = APIRouter(prefix="/notebooks", tags=["notebooks"])
 
@@ -112,6 +118,36 @@ def add_notebook_item(
 
     detail = _load_detail(db, notebook.id)
     return detail
+
+
+@router.get(
+    "/{notebook_id}/export",
+    response_model=NotebookExportOut,
+    summary="导出拼装册为 Markdown 纯文本（需登录）",
+)
+def export_notebook_markdown(
+    notebook_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """按「# 笔记本名 / ## 笔记名 / 片段正文」的层级拼成 Markdown。"""
+    notebook = _get_owned_notebook(db, notebook_id, current_user.id)
+    detail = _load_detail(db, notebook.id)
+
+    parts: list[str] = [f"# {notebook.title}"]
+    # 按笔记 id 升序，保证导出顺序稳定
+    for note in sorted(detail.notes, key=lambda n: n.id):
+        parts.append(f"## {note.title}")
+        body = "\n\n".join(
+            item.content_snapshot for item in note.items if item.content_snapshot
+        )
+        # 没有片段时回退到笔记正文，避免内容为空
+        if not body and note.content:
+            body = note.content
+        if body:
+            parts.append(body)
+
+    return NotebookExportOut(markdown="\n\n".join(parts))
 
 
 @router.get(

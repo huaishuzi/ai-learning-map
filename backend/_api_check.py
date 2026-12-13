@@ -260,6 +260,95 @@ def main():
         ).status_code == 400
         print("✅ 溯源 manual -> 400 / 他人片段 404 / 不存在 404 通过")
 
+        # ===== 自定义学科与知识点（P1-1）=====
+        assert client.post("/api/v1/subjects", json={"name": "x"}).status_code == 401
+        assert client.post("/api/v1/nodes", json={"subject_id": 1, "name": "x"}).status_code == 401
+
+        r = client.post(
+            "/api/v1/subjects",
+            json={"name": "编译原理", "description": "自定义测试学科"},
+            headers=headers,
+        )
+        assert r.status_code == 201, r.text
+        new_subject = r.json()
+        assert new_subject["name"] == "编译原理"
+        new_sid = new_subject["id"]
+        assert any(s["id"] == new_sid for s in client.get("/api/v1/subjects").json())
+
+        # 不传 parent_id -> 自动作为根节点
+        r = client.post(
+            "/api/v1/nodes",
+            json={"subject_id": new_sid, "name": "词法分析"},
+            headers=headers,
+        )
+        assert r.status_code == 201, r.text
+        root_node = r.json()
+        assert root_node["parent_id"] is None
+        assert root_node["depth"] == 0 and root_node["node_type"] == "root"
+
+        # 传 parent_id -> 子节点
+        r = client.post(
+            "/api/v1/nodes",
+            json={"subject_id": new_sid, "parent_id": root_node["id"], "name": "正则表达式"},
+            headers=headers,
+        )
+        assert r.status_code == 201, r.text
+        child_node = r.json()
+        assert child_node["parent_id"] == root_node["id"]
+        assert child_node["depth"] == 1 and child_node["node_type"] == "leaf"
+
+        tree = client.get(f"/api/v1/subjects/{new_sid}/tree").json()
+        assert len(tree) == 1 and tree[0]["name"] == "词法分析"
+        assert tree[0]["children"][0]["name"] == "正则表达式"
+
+        # 404 / 400
+        assert client.post(
+            "/api/v1/nodes", json={"subject_id": 999999, "name": "x"}, headers=headers
+        ).status_code == 404
+        assert client.post(
+            "/api/v1/nodes",
+            json={"subject_id": new_sid, "parent_id": 999999, "name": "x"},
+            headers=headers,
+        ).status_code == 404
+        assert client.post(
+            "/api/v1/nodes",
+            json={"subject_id": new_sid, "parent_id": block_node_id, "name": "跨学科"},
+            headers=headers,
+        ).status_code == 400
+        print(f"✅ 新建学科 #{new_sid} + 知识点（根/子节点），404/400 校验通过")
+
+        # ===== 拼装册 Markdown 导出（P1-2）=====
+        assert client.get(f"/api/v1/notebooks/{nb_id}/export").status_code == 401
+        assert client.get(
+            f"/api/v1/notebooks/{nb_id}/export", headers=alice_headers
+        ).status_code == 404
+
+        r = client.get(f"/api/v1/notebooks/{nb_id}/export", headers=headers)
+        assert r.status_code == 200, r.text
+        md = r.json()["markdown"]
+        assert md.startswith("# 期末复习册"), md[:40]
+        assert f"## {note['title']}" in md
+        assert block_content in md
+        assert "AI 回答的片段内容" in md
+        assert md.index(block_content) < md.index("AI 回答的片段内容")
+        print("✅ 导出 Markdown：标题层级与片段顺序正确")
+
+        # ===== 笔记 / 问答模糊搜索（P1-3）=====
+        r = client.get("/api/v1/notes?keyword=纯手写内容", headers=headers)
+        assert r.status_code == 200
+        assert any(n["title"] == "纯手写笔记" for n in r.json())
+        assert client.get("/api/v1/notes?keyword=一定搜不到xyz", headers=headers).json() == []
+
+        r = client.get("/api/v1/qa/records?keyword=二叉树", headers=headers)
+        assert r.status_code == 200, r.text
+        assert len(r.json()) >= 1
+        assert all(
+            "二叉树" in q["question"] or "二叉树" in (q["answer"] or "") for q in r.json()
+        )
+        assert client.get("/api/v1/qa/records?keyword=一定搜不到xyz", headers=headers).json() == []
+        assert client.get("/api/v1/qa/records").status_code == 401
+        print("✅ 笔记 / 问答 keyword 模糊搜索通过")
+
     # 落库校验
     with SessionLocal() as db:
         qa_cnt = db.scalar(select(func.count()).select_from(models.QARecord))
@@ -267,10 +356,18 @@ def main():
         item_cnt = db.scalar(select(func.count()).select_from(models.UserNoteItem))
         user_cnt = db.scalar(select(func.count()).select_from(models.User))
         notebook_cnt = db.scalar(select(func.count()).select_from(models.Notebook))
-        assert qa_cnt >= 2 and note_cnt >= 1 and item_cnt >= 2 and user_cnt >= 2 and notebook_cnt >= 1
+        subject_cnt = db.scalar(select(func.count()).select_from(models.Subject))
+        assert (
+            qa_cnt >= 2
+            and note_cnt >= 2
+            and item_cnt >= 3
+            and user_cnt >= 2
+            and notebook_cnt >= 1
+            and subject_cnt >= 3
+        )
     print(
-        f"✅ 落库：users {user_cnt} | qa_records {qa_cnt} | user_notes {note_cnt}"
-        f" | user_note_items {item_cnt} | notebooks {notebook_cnt}"
+        f"✅ 落库：users {user_cnt} | subjects {subject_cnt} | qa_records {qa_cnt}"
+        f" | user_notes {note_cnt} | user_note_items {item_cnt} | notebooks {notebook_cnt}"
     )
 
     engine.dispose()

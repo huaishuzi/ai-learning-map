@@ -56,6 +56,23 @@ class AskResponse(BaseModel):
     model_name: str | None = None
 
 
+class QARecordOut(BaseModel):
+    """问答记录列表项（仅本人记录，供历史/搜索使用）。"""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    subject_id: int
+    question: str
+    answer: str | None = None
+    node_id: int | None = None
+    related_node_ids: list[int] | None = None
+    classification_status: str
+    classification_confidence: float | None = None
+    status: str
+    model_name: str | None = None
+    created_at: datetime | None = None
+
+
 # ---------- 知识树相关 ----------
 class TreeNode(BaseModel):
     id: int
@@ -75,6 +92,30 @@ class SubjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     name: str
+    description: str | None = None
+
+
+class SubjectCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=128, description="学科名称")
+    description: str | None = Field(None, description="学科简介，可选")
+
+
+class NodeCreate(BaseModel):
+    subject_id: int = Field(..., description="所属学科 ID")
+    parent_id: int | None = Field(None, description="父知识点 ID；不传则自动作为根节点")
+    name: str = Field(..., min_length=1, max_length=255, description="知识点名称")
+    description: str | None = Field(None, description="知识点说明，可选")
+
+
+class NodeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    subject_id: int
+    parent_id: int | None = None
+    name: str
+    node_type: str
+    depth: int
+    sort_order: int
     description: str | None = None
 
 
@@ -156,6 +197,10 @@ class NotebookDetail(BaseModel):
     description: str | None = None
     created_at: datetime | None = None
     notes: list[NoteOut] = Field(default_factory=list, description="册内笔记列表（含片段）")
+
+
+class NotebookExportOut(BaseModel):
+    markdown: str = Field(..., description="拼装册的 Markdown 纯文本")
 
 # ---------- 笔记片段溯源相关 ----------
 class NoteSourceOut(BaseModel):

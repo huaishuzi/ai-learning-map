@@ -1,13 +1,14 @@
-"""知识地图路由：学科列表 + 学科知识树（嵌套结构）。"""
+"""知识地图路由：学科列表 / 新建学科、学科知识树、新建知识点。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import app.models as models
+from app.core.security import get_current_user
 from app.database import get_db
-from app.schemas import SubjectOut, TreeNode
+from app.schemas import NodeCreate, NodeOut, SubjectCreate, SubjectOut, TreeNode
 
 router = APIRouter(tags=["knowledge"])
 
@@ -20,6 +21,98 @@ def _sort_nodes(items: list) -> list:
 @router.get("/subjects", response_model=list[SubjectOut], summary="获取学科列表")
 def list_subjects(db: Session = Depends(get_db)):
     return db.scalars(select(models.Subject).order_by(models.Subject.id)).all()
+
+
+@router.post(
+    "/subjects",
+    response_model=SubjectOut,
+    status_code=201,
+    summary="新建学科（需登录）",
+)
+def create_subject(
+    req: SubjectCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="学科名称不能为空")
+
+    subject = models.Subject(
+        name=name,
+        description=req.description,
+        owner_id=current_user.id,
+    )
+    db.add(subject)
+    db.commit()
+    db.refresh(subject)
+    return subject
+
+
+@router.post(
+    "/nodes",
+    response_model=NodeOut,
+    status_code=201,
+    summary="在指定学科下新建知识点（不传 parent_id 则为根节点，需登录）",
+)
+def create_node(
+    req: NodeCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="知识点名称不能为空")
+
+    subject = db.get(models.Subject, req.subject_id)
+    if subject is None:
+        raise HTTPException(status_code=404, detail="学科不存在")
+
+    parent = None
+    if req.parent_id is not None:
+        parent = db.get(models.KnowledgeNode, req.parent_id)
+        if parent is None:
+            raise HTTPException(status_code=404, detail="父知识点不存在")
+        if parent.subject_id != req.subject_id:
+            raise HTTPException(status_code=400, detail="父知识点不属于该学科")
+
+    # 未传 parent_id -> 作为该学科的根节点
+    if parent is None:
+        depth = 0
+        node_type = "root"
+        path = name[:512]
+    else:
+        depth = parent.depth + 1
+        node_type = "leaf"
+        path = f"{parent.path or parent.name} - {name}"[:512]
+
+    # 同层排序号取当前最大值 + 1，保证新节点排在末尾
+    sibling_filter = (
+        models.KnowledgeNode.parent_id.is_(None)
+        if req.parent_id is None
+        else models.KnowledgeNode.parent_id == req.parent_id
+    )
+    max_sort = db.scalar(
+        select(func.max(models.KnowledgeNode.sort_order)).where(
+            models.KnowledgeNode.subject_id == req.subject_id,
+            sibling_filter,
+        )
+    )
+
+    node = models.KnowledgeNode(
+        subject_id=req.subject_id,
+        parent_id=req.parent_id,
+        name=name,
+        description=req.description,
+        node_type=node_type,
+        depth=depth,
+        path=path,
+        sort_order=(max_sort or 0) + 1,
+    )
+    db.add(node)
+    db.commit()
+    db.refresh(node)
+    return node
 
 
 @router.get(

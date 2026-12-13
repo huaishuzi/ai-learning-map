@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 import app.models as models
@@ -109,9 +109,10 @@ def create_note(
     return note
 
 
-@router.get("/notes", response_model=list[NoteOut], summary="获取当前用户的笔记列表（需登录）")
+@router.get("/notes", response_model=list[NoteOut], summary="获取当前用户的笔记列表（支持 keyword 搜索，需登录）")
 def list_notes(
     subject_id: int | None = None,
+    keyword: str | None = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
@@ -122,6 +123,14 @@ def list_notes(
     )
     if subject_id is not None:
         stmt = stmt.where(models.UserNote.subject_id == subject_id)
+    if keyword and keyword.strip():
+        pattern = f"%{keyword.strip()}%"
+        stmt = stmt.where(
+            or_(
+                models.UserNote.title.like(pattern),
+                models.UserNote.content.like(pattern),
+            )
+        )
     stmt = stmt.order_by(models.UserNote.created_at.desc(), models.UserNote.id.desc())
     return db.scalars(stmt).all()
 
