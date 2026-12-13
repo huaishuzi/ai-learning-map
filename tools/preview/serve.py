@@ -3,17 +3,22 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 import os,sys,json,re
 from urllib.parse import urlparse, parse_qs
-from bookpack import catalog, LIBRARY
 from io import BytesIO
 
-root=Path(__file__).resolve().parent
-os.chdir(root)
+project=Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(project/'tools'/'importer'))
+from bookpack import catalog, LIBRARY
+
+root=project/'frontend'
 port=int(os.environ.get('STUDIO_PORT','5205'))
 hosts=(f'127.0.0.1:{port}',f'localhost:{port}')
 book=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else next((Path.home()/'iCloudDrive'/'下载').glob('C Primer Plus*第6版*.pdf'),root/'primer.pdf')
-textfile=root.parents[2]/'outputs'/'C-Primer-Plus-pages.txt'
+textfile=project.parent/'outputs'/'C-Primer-Plus-pages.txt'
 class Site(SimpleHTTPRequestHandler):
     extensions_map={**SimpleHTTPRequestHandler.extensions_map,'.mjs':'text/javascript'}
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(root), **kwargs)
+
     def list_directory(self,path):
         self.send_error(403)
     def send_head(self):

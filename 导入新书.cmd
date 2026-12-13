@@ -8,7 +8,7 @@ if errorlevel 1 (
   python -m pip install --target ".book-tools" "pymupdf==2.2"
   if errorlevel 1 goto fail
 )
-python frontend\studio\import_books.py %*
+python tools\importer\import_books.py %*
 if errorlevel 1 goto fail
 echo Refresh the Studio bookshelf to see imported books.
 if "%~1"=="" pause

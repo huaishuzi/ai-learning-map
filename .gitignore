@@ -22,7 +22,7 @@ dev.db
 .vscode/
 .DS_Store
 
-# ===== 前端依赖（frontend/studio 运行时依赖，用 npm ci 还原）=====
+# ===== 前端依赖（frontend 运行时依赖，用 npm ci 还原）=====
 node_modules/
 
 # ===== 教材 PDF（版权物，且体积大，不入库）=====

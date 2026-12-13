@@ -1,66 +1,57 @@
-# Learning Map · 前端与导书工具
+# Learning Map · 学习地图
 
-当前入口为 [frontend/studio/index.html](frontend/studio/index.html)。书架、阅读、地图、检索和个人档案均可在本机使用。项目不包含业务后端。真实 AI 问答需另行连接兼容服务。
+## 项目介绍
 
-## 本地预览
+Learning Map 是面向计算机科学初学者的阅读与学习工作台。读者可以在教材里选中一段不懂的内容，带着原文提问，再从回答回到相关章节，沿知识地图查看前置概念和后续主题。归档的问题会逐步形成个人地图。
 
-在仓库根目录用 PowerShell 运行以下命令。首次使用需要 Node.js、npm 和 Python 3.11 以上版本。
+以《C Primer Plus》第 6 版为例，在 PDF 第 312 页读到数组传参时，可以问“为什么数组传入函数后 sizeof 变小了？”。在回答中打开“原书出处”查看相关章节，或打开“知识地图”回顾数组、指针与参数传递的关系。
+
+| 功能 | 当前支持 |
+| --- | --- |
+| 书架与阅读器 | 多书切换、阅读进度、目录跳转、全文检索、划词、高亮、笔记和书签 |
+| 学习路径与地图 | 内置教材有精编知识关系。新书默认按阅读顺序生成主题，精编后可补充前置关系 |
+| 问答与档案 | 内置教材有离线示例。自由问答需单独连接兼容的 AI 服务。个人记录按浏览器来源和书籍分别保存 |
+
+本分支包含前端与本地工具。原书、测试书和业务后端均不随本分支分发。添加教材请看 [导书 README](tools/importer/README.md)。
+
+## 三人分工
+
+| 负责人 | 主要修改位置 | 具体任务与交付 |
+| --- | --- | --- |
+| 组长 | [tools/importer/](tools/importer/)、[tools/preview/](tools/preview/)、[.agents/skills/learning-map-import/](.agents/skills/learning-map-import/)、[frontend/data/](frontend/data/)、[docs/](docs/) | 维护书包格式和导书流程，核对章节、页码和知识关系，协调接口与验收。根目录的导入脚本和 README 由组长维护 |
+| 前端同学 | [frontend/](frontend/) 下的 index.html、[js/](frontend/js/)、[css/](frontend/css/)、[assets/](frontend/assets/) | 做界面、交互和接口调用。提交前走通开书、搜索、提问、地图、返回原书 |
+| 后端同学 | 在包含 `backend/` 的后端开发分支修改服务代码。本分支只需协作维护 [docs/接口约定.md](docs/接口约定.md) | 提供登录、学科列表和问答服务，确认字段、端口与允许访问的前端地址，提供可用的联调账号和测试数据 |
+
+### 前端任务速查
+
+| 要改的内容 | 从哪个文件入手 |
+| --- | --- |
+| 页面结构、导航、主页、路径、档案 | `frontend/index.html`、`frontend/js/app.js` |
+| 书架、阅读器、检索 | `frontend/js/shelf.js`、`reader.js`、`search.js` |
+| 地图布局、节点与连线 | `frontend/js/graph.js`。内置教材的前置关系也在该文件的 `prior` 中，修改时和组长核对 |
+| 对话界面、接口请求、学习记录 | `frontend/js/chat.js`、`model.js` |
+| 书籍数据和内置问答的出处 | `frontend/data/book.js`、`relations.js` |
+| 图标与玻璃效果 | `frontend/assets/glyphs.js`、`frontend/js/liquid.js` |
+| 基础布局、书架、透明材质、配色字体 | `frontend/css/` 中依次加载 style.css、glass.css、liquid.css、sky.css |
+
+[开发日志](docs/开发日志.md)记录实现细节，[更新日志](docs/更新日志.md)记录用户可见的变化。[archive](docs/archive/) 保存早期 3D 原型和历史资料。
+
+## 本地启动
+
+安装 Python 3.11 或更高版本，以及带 npm 的 Node.js。以下命令在仓库根目录的 PowerShell 中执行。
 
 ```powershell
-cd frontend/studio
-npm ci --omit=optional --ignore-scripts
-$env:STUDIO_PORT='5215'
-python serve.py
+npm.cmd --prefix frontend ci --omit=optional --ignore-scripts
+$env:STUDIO_PORT = '5215'
+python tools/preview/serve.py
 ```
 
-打开 [本地书架](http://127.0.0.1:5215/)。预览工具只监听本机地址，提供页面和本地书籍资源。导入书籍、配置书库和切换预览端口请看 [Studio 使用说明](frontend/studio/README.md)。
+打开 [本地书架](http://127.0.0.1:5215/)。首次安装或依赖锁文件变动时再执行第一行。保持运行窗口开启，按 Ctrl+C 停止。未设置 `STUDIO_PORT` 时默认使用 5205。切换端口后，浏览器会使用独立的学习记录。
 
-## 仓库根目录
+使用内置教材时，可在启动命令末尾传入对应的 746 页 PDF 路径。详见[导书说明](tools/importer/README.md#内置教材)。如果只测试自己的新书，可以直接导入并打开它。
 
-| 路径 | 用途 |
-|---|---|
-| frontend/studio/ | 当前工作台。下表说明每个文件的分工 |
-| frontend/AI学习地图.html | 旧版地图演示，独立于当前工作台 |
-| frontend/开发日志.md | 早期 3D 地图的开发记录 |
-| .agents/skills/learning-map-import/ | 项目导书技能。SKILL.md 写操作流程，agents/openai.yaml 写名称和提示，references/format.md 约定书包结构 |
-| 导入新书.cmd | Windows 导入入口。可双击扫描 inbox，也可以拖入文件或文件夹 |
-| .security/scan-config.json | 仓库扫描超时设置，目前是 30 分钟 |
-| .gitattributes | Git 文本换行和二进制文件规则 |
-| .gitignore | 排除书籍、索引、依赖、缓存及本地配置 |
-| README.md | 本说明 |
+## 提交前检查
 
-本地生成的目录不提交到 Git。inbox/ 存待导入文件，.book-tools/ 存导书依赖，.learning-books/ 存已导入书籍。每本书的 book.pdf 是阅读文件，cover.jpg 是封面，book.json 是目录与地图，pages.json 是逐页文本。不要把书库当作缓存清空。
-
-## frontend/studio 文件分工
-
-| 文件 | 用途 |
-|---|---|
-| index.html | 页面骨架、工具栏、对话框和脚本加载顺序 |
-| app.js | 页面导航、主页、路径、档案、目录、详情和操作分发 |
-| shelf.js | 书架列表、封面入口、进度和切书 |
-| reader.js | PDF.js 渲染、翻页、缩放、划词与书签 |
-| search.js | 在浏览器检索逐页文本，索引缺失时用 PDF.js 逐页查找 |
-| graph.js | 知识地图布局、连线动画、缩放和个人地图 |
-| model.js | 按书保存学习记录、匹配离线示例、调用可选的外部问答接口 |
-| chat.js | 对话面板、引用、问答归档和可选的连接设置 |
-| book.js | 《C Primer Plus》内置章节与主题数据，不含原书 PDF |
-| relations.js | 内置问答案例关联的知识点、章节出处与别名 |
-| glyphs.js | SVG 图标及文本转义工具 |
-| style.css | 全局布局与阅读、地图等组件基础样式 |
-| glass.css | 书架网格、封面、导航和玻璃界面的基础样式 |
-| liquid.css | 悬浮控件、透明材质、阅读工具栏与交互动效 |
-| liquid.js | 按控件尺寸生成玻璃折射效果 |
-| sky.css | 浅蓝背景、配色、字体等最终视觉调整 |
-| package.json | 前端依赖清单，包括 PDF.js 和字体 |
-| package-lock.json | 锁定安装版本，供 npm ci 复现依赖 |
-| node_modules/ | 本机 npm 安装的依赖，不入库 |
-| serve.py | 本机预览工具，读取书目并提供页面、PDF、封面、文本资源 |
-| import_books.py | 将 PDF 或 EPUB 制成书包，提取目录、封面和正文，按内容去重 |
-| bookpack.py | 约定书库位置、校验书包和收集书目 |
-| test_bookpack.py | 测试导入、重复文件、目录和异常书包处理 |
-| _probe.mjs | 命令行检查 PDF 页数并抽取首页文本 |
-| README.md | 运行、导书与团队共享说明 |
-| CHANGELOG.md | 各版本中用户可见的变化 |
-| 开发日志.md | 历次实现方式、验证过程与已知问题 |
-
-本分支移除了原先的 backend/。若向仍含后端的分支交付前端，请只移入前端和导书相关路径，避免一并删除目标分支的后端。
+1. 用一本已导入的书检索关键词，跳到命中页并添加书签。切换到另一本，确认书签各自独立。
+2. 用内置示例检查问答归档、分屏地图和原书跳转。联网联调按[接口约定](docs/接口约定.md)执行。
+3. 查看 `git status`，确认没有提交书籍、全文索引、密码或依赖目录。向包含后端的分支交付时，检查差异中是否有 `backend/` 删除记录。本分支曾移除后端，合并时应保留目标分支的后端。

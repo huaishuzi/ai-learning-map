@@ -2,9 +2,10 @@ let findTerm='',selectionIds=[],pdf,PDF,renderId=0,bookScale=1,resizer,cover='',
 try{cover=sessionStorage.getItem('primer-cover')||''}catch{}
 async function loadDocument(file,url){
 
- PDF=await import('./node_modules/pdfjs-dist/build/pdf.min.mjs')
- PDF.GlobalWorkerOptions.workerSrc='./node_modules/pdfjs-dist/build/pdf.worker.min.mjs'
- const options={cMapUrl:'./node_modules/pdfjs-dist/cmaps/',cMapPacked:true,standardFontDataUrl:'./node_modules/pdfjs-dist/standard_fonts/',isEvalSupported:false}
+ const base=new URL('node_modules/pdfjs-dist/',document.baseURI).href
+ PDF=await import(base+'build/pdf.min.mjs')
+ PDF.GlobalWorkerOptions.workerSrc=base+'build/pdf.worker.min.mjs'
+ const options={cMapUrl:base+'cmaps/',cMapPacked:true,standardFontDataUrl:base+'standard_fonts/',isEvalSupported:false}
  const task=PDF.getDocument({...options,...(file?{data:await file.arrayBuffer()}:{url})})
  return task.promise
 }
