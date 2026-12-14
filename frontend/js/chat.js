@@ -7,6 +7,8 @@ function chatContext(){
 }
 function chat(){
  const msgs=historyList.map((r,j)=>j<chatStart?'':'<div class="user">'+esc(r.q)+'</div>'+(r.quote?'<blockquote>'+esc(r.quote.slice(0,120))+'</blockquote>':'')+'<p>'+esc(r.answer)+'</p>'+
+ (j===historyList.length-1&&!busy&&r.followup&&!r.dismissed?'<div class="basis"><small>想确认一下</small><p>'+esc(r.followup)+'</p><small>直接在下方回答，或'+B('dismissProbe','跳过追问',j,'text')+'</small></div>':'')+
+ (j===historyList.length-1&&!busy?B('diagnoseChat',/不懂|不会|不明白|为什么|看不|怎么|卡住|不理解/.test(r.q)?'还卡在哪一步？一起找原因':'深入诊断',j,'aiGuide'):'')+
  (r.summary?'<div class="receipt">'+B('record',icon('network')+(r.removed?'整理归档':'已归档 · '+esc(r.title)),j,'text')+(topics[r.i]?B('showMap','知识地图',j,'soft')+B('refs','原书出处',j,'soft'):'')+'</div>':'')+(r.k===6&&j===historyList.length-1?row('ask',library[7][2],7):'')).join('')
  const suggest=isPrimer?unique([sampleFor(focusId)??6,8,11,6]).slice(0,3):[]
  showSide('chat',icon('spark')+' AI 对话',B('new',icon('plus')+' 新对话','','text')+msgs+(busy?'<p>正在整理回答…</p>':(!msgs||!historyList.at(-1)?.summary?'<h2>想了解哪一部分？</h2><p>'+(auth?'提问会结合引用和上一轮摘要。':!isPrimer?'本书暂无预设问答，请连接项目后端。':'离线模式使用预设问答，可连接项目后端自由提问。')+'</p>'+suggest.map(k=>row('ask',library[k][2],k)).join(''):'')))
@@ -16,6 +18,14 @@ function chat(){
 }
 async function send(q){
  if(!q||busy)return
+ const last=historyList.at(-1)
+ if(auth&&!quote&&historyList.length>chatStart&&last.followup&&!last.dismissed){
+  if(q.length>500){toast('诊断回复最多 500 字，可跳过追问后发送完整问题');return}
+  last.dismissed=true;persist();askBox.value=''
+  trailActions.diagnoseChat(historyList.length-1)
+  currentStep().dialog.prompt=last.followup
+  return replyToProbe(q)
+ }
  const prev=historyList.slice(chatStart).findLast(r=>r.summary)
  const r={q,quote,page:quote?fromPage:pageNum,i:-1,answer:'',removed:true},original=focusId
  historyList.push(r);busy=true;askBox.value='';quote='';selectedText='';chat()
@@ -34,6 +44,7 @@ function record(j){
  showSide('record','知识归档',B('chat',icon('left')+' 对话','','text')+'<h3>标题</h3><input id="rtitle" value="'+esc(r.title)+'"><h3>浓缩要点</h3><textarea id="summary" rows="5">'+esc(r.summary)+'</textarea><select>'+topics.map((t,i)=>'<option value="'+i+'" '+(r.i===i?'selected':'')+'>'+esc(t.title)+'</option>').join('')+'</select><div class="buttons">'+B('saveRec',r.removed?'加入地图':'保存',j,'primary')+(r.removed?'':B('remove','收回节点',j))+'</div><h3>原始问答</h3><b>'+esc(r.q)+'</b><p>'+esc(r.answer)+'</p>'+row('source','提问位置',r.page,'PDF '+r.page)+(r.i>=0?refRows(r.i,r):''))
 }
 Object.assign(act,{
+ dismissProbe:j=>{historyList[j].dismissed=true;persist();chat()},
  chat,ask:k=>send(library[k][2]),askTopic:()=>{chat();askBox.value=topicName(focusId)+'：';askBox.focus()},
  explain:()=>{quote=selectedText;fromPage=pageNum;chat()},clearQuote:()=>{quote='';chatContext()},
  new:()=>{if(!busy){chatStart=historyList.length;quote='';askBox.value='';chat()}},
@@ -46,7 +57,7 @@ Object.assign(act,{
 $('#talk').onsubmit=e=>{e.preventDefault();send(askBox.value.trim())}
 askBox.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#talk').requestSubmit()}}
 function settings(){
- showSide('settings','连接项目后端','<p>连接后，问题、引用片段、候选主题摘要与上一轮回答会经项目后端发送给华为云 MaaS，普通问答可能保存在服务器。登录凭据仅用于本次连接。个人地图仍保存在此浏览器。</p><form id="login"><label>本机端口<input type="number" id="port" min="1" max="65535" value="8000" required></label><input autocomplete="username" id="username" placeholder="用户名" required><input type="password" autocomplete="current-password" id="password" required placeholder="密码"><button class="blue">登录并选择学科</button></form><p id="response"></p>'+B('offline','使用离线示例'))
+ showSide('settings','连接项目后端','<p>连接后，问题、引用片段、候选主题摘要、相关学习状态与本次诊断回答会经项目后端发送给华为云 MaaS，普通问答可能保存在服务器。登录凭据仅用于本次连接。个人地图仍保存在此浏览器。</p><form id="login"><label>本机端口<input type="number" id="port" min="1" max="65535" value="8000" required></label><input autocomplete="username" id="username" placeholder="用户名" required><input type="password" autocomplete="current-password" id="password" required placeholder="密码"><button class="blue">登录并选择学科</button></form><p id="response"></p>'+B('offline','使用离线示例'))
  if(window.studioLibrary?.api)$('#port').closest('label').hidden=true
  $('#login').onsubmit=async e=>{
   e.preventDefault()
@@ -61,7 +72,11 @@ function settings(){
    out.innerHTML='<select>'+subjects.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')+'</select><button class="blue">连接此学科</button>'
    const match=subjects.find(s=>s.name===volumes.find(v=>v.id===bookId)?.title)
    if(match)out.querySelector('select').value=match.id
-   out.querySelector('button').onclick=()=>{const subject=+out.querySelector('select').value;auth={base,token,subject,name:subjects.find(s=>s.id===subject).name};chatStart=historyList.length;if(activeTrail&&!activeTrail.done&&screen==='reader')guide();else chat()}
+   out.querySelector('button').onclick=()=>{const subject=+out.querySelector('select').value;auth={base,token,subject,name:subjects.find(s=>s.id===subject).name};chatStart=historyList.length;if(activeTrail&&!activeTrail.done&&screen==='reader'){
+    const d=currentStep().dialog
+    if(d&&!d.closed&&d.local)beginDiagnosis()
+    else guide()
+   }else chat()}
   }catch{out.textContent='连接失败，请检查服务、学科和账号。'}
  }
 }

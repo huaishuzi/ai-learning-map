@@ -56,7 +56,7 @@ async function askQuestion(q,prev,excerpt=""){
   return {...lesson(k),q,offline:true}
  }
  const context=prev?'上轮问题：'+prev.q.slice(0,150)+'\n上轮要点：'+(prev.summary||'').slice(0,200)+'\n本轮问题：':''
- const res=await fetch(auth.base+'/qa/ask',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.token},body:JSON.stringify({subject_id:auth.subject,question:context+excerpt+q+'\n请在解答正文末尾、归类信息之前另起两行，分别写「知识标题：」和「学习要点：」，提炼本轮核心概念和一条独立可读的结论。'}),signal:AbortSignal.timeout(60000)})
+ const res=await fetch(auth.base+'/qa/ask',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.token},body:JSON.stringify({subject_id:auth.subject,question:context+excerpt+q+'\n若问题暴露出具体理解困难，请在解答后单独写一行「诊断追问：」并提出一个不超过80字的简短问题来区分可能原因。普通问题省略这一行。请在解答正文末尾、归类信息之前另起两行，分别写「知识标题：」和「学习要点：」，提炼本轮核心概念和一条独立可读的结论。'}),signal:AbortSignal.timeout(60000)})
  if(!res.ok)throw Error('问答请求失败 ('+res.status+')，请检查登录和学科配置。')
  const data=await res.json()
  if(data.mock)return {q,answer:'后端当前处于 Mock 模式，未生成真实解答。',i:-1,removed:true}
@@ -64,7 +64,9 @@ async function askQuestion(q,prev,excerpt=""){
  let i=topics.findIndex(t=>t.title===label)
  if(i<0)i=suggestTopic(q+' '+(label||''))
  const extra=data.answer.match(/(?:^|\n)[「* ]*知识标题[：:」* ]+([^\n]+)\n[「* ]*学习要点[：:」* ]+([^\n]+)/)
- const answer=extra?data.answer.replace(extra[0],'').trim()||extra[2]:data.answer
+ const followup=data.answer.match(/(?:^|\n)[「* ]*诊断追问[：:」* ]+([^\n]+)/)?.[1]?.trim().slice(0,160)
+ const fullAnswer=extra?data.answer.replace(extra[0],'').trim()||extra[2]:data.answer
+ const answer=followup?fullAnswer.replace(/(?:^|\n)[「* ]*诊断追问[：:」* ]+[^\n]+/,'').trim():fullAnswer
  const summary=extra?.[2]?.trim()||answer.split(/(?<=[。！？])/).find(s=>s.trim().length>9)?.trim().slice(0,160)||data.answer.slice(0,150)
- return {q,answer,summary,title:extra?.[1]?.trim().slice(0,45)||q.slice(0,28),i,removed:i<0,qa:data.qa_id}
+ return {q,answer,followup,summary,title:extra?.[1]?.trim().slice(0,45)||q.slice(0,28),i,removed:i<0,qa:data.qa_id}
 }

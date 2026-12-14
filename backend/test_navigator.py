@@ -45,6 +45,10 @@ def check(folder):
                                                   choices=["甲", "乙", "丙"], correct=1))
                     response = client.post(url, json=req)
                     assert response.status_code == status, response.text
+                diagnosis = dict(req, turns=[dict(prompt="哪里不懂", reply="不知道平均值")])
+                for quote, gap, status in (("平均值", 0, 200), ("极限", 0, 502), ("平均值", 8, 502)):
+                    msg.content = json.dumps(dict(signal="gap", gap=gap, evidence=quote, reason="解释"))
+                    assert client.post("/api/v1/qa/diagnose", json=diagnosis).status_code == status
                 msg.content = "invalid"
                 assert client.post(url, json=req).status_code == 502
     finally:

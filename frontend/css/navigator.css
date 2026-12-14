@@ -71,3 +71,12 @@
 @media(max-width:580px){.readerActions [data-a=note]{display:none!important}.workbar .readerActions{gap:0}.workbar .readerActions button{padding:6px!important}#goalForm{padding-left:12px;gap:6px}#goalForm input{font-size:14px}.caseHero{padding:20px}}
 
 @media(max-width:580px){.discovery>.bar:first-child{padding-top:24px}}
+.diagnostic h2{font-size:21px;margin:18px 0}
+.diagnostic .quiz button{padding:13px 16px}
+.diagnostic .lastReply,.basis{background:#eef5fb;border-radius:16px;padding:14px 16px;font-size:14px;line-height:1.6;margin:16px 0}
+.diagnostic .lastReply{width:fit-content;max-width:88%;margin-left:auto}
+.basis summary{cursor:pointer;color:#385b78;font-size:13px}
+.basis[open] summary{margin-bottom:14px}
+.basis p{margin:3px 0 12px!important}
+#diagForm textarea{margin:12px 0 8px;width:100%;min-height:74px;resize:vertical;font:inherit;border:1px solid #dce5ea;border-radius:16px;padding:14px}
+.diagnostic .quietLink{display:flex}

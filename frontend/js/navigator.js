@@ -113,7 +113,8 @@ function openStep(){
  guide()
 }
 function guide(){
- const t=activeTrail, s=currentStep(),i=s.i, note=lessonAt(i)
+ const t=activeTrail, s=currentStep(),i=s.i
+ if(s.dialog&&!s.dialog.closed&&!t.done)return diagnosticPanel(s,s.dialog)
  const parent=t.stack.at(-2)
  const quiz=s.cloud?.quiz||checkpoint(i,s.retry)
  const label=readingOrder?'回看上文':'回溯前置知识'
@@ -121,7 +122,7 @@ function guide(){
  const heading=t.stack.map((v,k)=>B('ancestor',esc(topicName(v.i)),k,'crumb')).join(icon('right'))
  const selected=s.answer!==undefined
  const correct=selected&&quiz&&s.answer===quiz[4]
- const suggested=correct?undefined:s.cloud?.gap ?? (selected&&!correct?prior[i][quiz[5]]:undefined)
+ const suggested=correct?undefined:s.dialog?.result?s.dialog.gap??undefined:s.cloud?.gap ?? (selected&&!correct?prior[i][quiz[5]]:undefined)
  const why=k=>s.cloud?.gap===prior[i][k]?s.cloud.reason:reasonFor(i,k)
  const deps=prior[i].map((j,k)=>B('detour','<span><strong>'+esc(topicName(j))+'</strong><small>'+esc(why(k))+'</small></span><em>p. '+sourcePage(j)+'</em>',j,'detour'+(suggested===j?' suggested':''))).join('')
  const test=quiz?'<section class="quiz"><h3>'+(s.retry?'换个问题验证':'试着判断')+'</h3><p>'+esc(quiz[0])+'</p>'+
@@ -135,8 +136,11 @@ function guide(){
   '<small>'+esc(s.cloud?'华为云 MaaS · AI 引导':'教材引导')+'　/　'+B('stepPage','PDF '+s.page,'','stepPage')+'</small>'+
   '<h2>'+esc(parent?topicName(i):t.question)+'</h2>'+
   (parent?'<p>'+esc(parent.cloud?.gap===i?parent.cloud.reason:reasonFor(parent.i,prior[parent.i].indexOf(i)))+'</p>':'')+
+  (s.dialog?.result?evidenceView(s.dialog):'')+
+  (!parent&&t.diagnoses?.length?'<details class="basis"><summary>补学中的诊断记录</summary>'+t.diagnoses.map(r=>'<p>'+esc(topicName(r.i))+' · '+esc(r.dialog.result)+'</p>'+evidenceView(r.dialog)).join('')+'</details>':'')+
   (done||((!quiz||s.reveal||parent&&!selected?'<p>'+esc(explanation)+'</p>':'')+
-  (pendingStep===s?'<p role="status">正在分析所选问题…</p>':!s.cloud?B('cloudGuide',icon('spark')+(auth?'用 AI 分析卡点':'连接 AI 分析卡点'),'','aiGuide'):'')+
+  (!correct?B('diagnose',icon('spark')+' 帮我找出卡在哪一步','','aiGuide'):'')+
+  (pendingStep===s?'<p role="status">正在分析所选问题…</p>':!s.cloud?B('cloudGuide',auth?'AI 出一道新题':'连接 AI','','quietLink'):'')+
   (s.notice?'<small role="status">'+esc(s.notice)+'</small>':'')+
   test+main+(!selected&&quiz&&!s.reveal&&!parent?B('exposeHint','先看讲解','','quietLink'):'')+
   (!quiz?B('selfRead',parent?esc(next):'已阅读，结束探索','','launch'):'')+
@@ -146,6 +150,9 @@ function guide(){
   '</div>')
 }
 function backTo(k){
+ for(const child of activeTrail.stack.slice(k+1)){
+  if(child.dialog?.result)(activeTrail.diagnoses??=[]).push({i:child.i,dialog:child.dialog})
+ }
  activeTrail.stack.length=k+1
  const s=currentStep()
  s.retry=true;delete s.answer;delete s.cloud;delete s.notice;s.reveal=false
@@ -164,7 +171,7 @@ async function cloudGuide(){
     previous:s.answer===undefined?'':(s.cloud?.quiz||checkpoint(i,s.retry))?.[s.answer+1]?.slice(0,300)||''}),signal:AbortSignal.timeout(60000)})
   if(!response.ok)throw Error()
   const result=await response.json()
-  if(t!==activeTrail||s!==currentStep()||t.done||s.answer!==answer||s.retry!==retry)return
+  if(t!==activeTrail||s!==currentStep()||s.dialog&&!s.dialog.closed||t.done||s.answer!==answer||s.retry!==retry)return
   if(result.gap!==null&&!prior[i].includes(result.gap))throw Error()
   s.cloud={...result,quiz:[result.prompt,...result.choices,result.correct,prior[i].indexOf(result.gap)]}
   delete s.answer
@@ -209,7 +216,7 @@ const trailActions={
   const s={i:+j,page:sourcePage(+j),ratio:0}
   activeTrail.stack.push(s)
   if(!activeTrail.visited.includes(+j))activeTrail.visited.push(+j)
-  recordStep(s,'已接触')
+  recordStep(s,prev.dialog?.gap===+j?'待补学':'已接触')
   openStep()
  },
  upStep:()=>backTo(activeTrail.stack.length-2),
