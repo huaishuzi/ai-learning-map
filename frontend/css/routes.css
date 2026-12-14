@@ -10,8 +10,10 @@
 .navContext svg,.accountButton svg{width:18px;height:18px;flex:none}
 .navContext .switchBook svg:last-child{width:14px;height:14px}
 .navContext .switchBook svg:first-child{flex:none}
-#readContext{max-width:min(300px,calc(50cqw - 163px))}
-body:is([data-screen=reader],[data-screen=split]) #location{max-width:calc(50cqw - 492px);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#readContext{max-width:min(342px,calc(50cqw - 160px))}
+#readContext .readerShelf{flex:none;gap:5px;white-space:nowrap}
+#readContext .readerShelf span{display:block}
+body:is([data-screen=reader],[data-screen=split]) #location{max-width:calc(50cqw - 534px);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 body[data-screen=map] #location{max-width:30%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #pop{max-height:calc(100dvh - 20px);overflow:auto}
 #pop .pickBook{justify-content:space-between;align-items:center}
@@ -48,12 +50,14 @@ body[data-screen=map] #location{max-width:30%;overflow:hidden;white-space:nowrap
  #readContext .switchBook span,#readContext .switchBook svg:last-child{display:none}
  #readContext .switchBook svg:first-child{display:block}
  #readContext .switchBook{padding:9px}
- #readContext{max-width:90px;gap:3px}
+ #readContext{max-width:128px;gap:3px}
+ #readContext .readerShelf{padding:8px 10px;font-weight:600}
+ #readContext .readerShelf svg{display:none}
  body:is([data-screen=reader],[data-screen=split]) .workbar{display:flex;justify-content:space-between;gap:3px}
  body:is([data-screen=reader],[data-screen=split]) .workbar .switch{position:static;transform:none}
  .workbar .switch button{font-size:13px;padding:7px}
 }
-@container(max-width:380px){
+@container(max-width:430px){
  .workbar .readerActions button[data-a=note]{display:none!important}
  #readContext button{padding:7px!important}
 }

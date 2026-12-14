@@ -18,7 +18,7 @@ const routes=(()=>{
   return labels[v.screen]
  }
  function origin(v){
-  return {name:title(v),screen:v.screen,catalog:v.screen==='practice'&&!v.exercise?.current&&!v.note,note:!!v.note}
+  return {name:title(v),screen:v.screen,overlay:!!(v.panel||v.note||v.search),catalog:v.screen==='practice'&&!v.exercise?.current&&!v.note,note:!!v.note}
  }
  function snapshot(){
   const v={screen,tab:archiveTab,top:$('#surface').scrollTop,started:!!state.started,page:pageNum,ratio:scrollYratio,
@@ -88,7 +88,12 @@ const routes=(()=>{
   if(!$('.accountButton svg'))$('.accountButton').insertAdjacentHTML('afterbegin',icon('person'))
   const back=parent?.name||(screen==='shelf'?'':screen==='paths'?'探索':screen==='explore'?'主页':'书架')
   const label='返回'+back,shortTitle=here.title.split(/[（(]/)[0].trim()||here.title
-  target.innerHTML=(back?'<button class="navBack" data-a="navBack" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+icon('left')+'<span>'+esc(back)+'</span></button>':'')+
+  // The shelf is a permanent destination, independent of the previous view.
+  const shelfOrigin=!parent||parent.screen==='shelf'&&!parent.overlay&&!parent.cross
+  const showBack=back&&!(inline&&shelfOrigin)
+  const up=showBack?'<button class="navBack" data-a="navBack" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+icon('left')+'<span>'+esc(back)+'</span></button>':''
+  const shelf=inline?B('shelf',(shelfOrigin?icon('left'):icon('grid'))+'<span>书架</span>','','readerShelf'):''
+  target.innerHTML=up+shelf+
    '<button data-a="switchBook" class="switchBook" aria-label="切换教材，当前为'+esc(here.title)+'" aria-haspopup="menu" title="'+esc(here.title)+'">'+icon('book')+'<span>'+esc(shortTitle)+'</span>'+icon('down')+'</button>'
   if(inline)bar.innerHTML=''
   const btn=$('[data-a=return]')
@@ -111,7 +116,8 @@ const routes=(()=>{
    else $('#surface').scrollTop=0
    store();return
   }
-  if(top&&parent?.screen===a&&!parent.note&&!parent.cross)return back()
+  if(a==='shelf'&&parent?.screen==='shelf'&&!parent.overlay&&!parent.cross)return back()
+  if(top&&a!=='shelf'&&parent?.screen===a&&!parent.note&&!parent.cross)return back()
   if(a==='topic'&&screen!=='map'&&screen!=='split')nodeStack=[]
   if(top||['home','shelf','archive','practice'].includes(a))cache.set(prev.screen,prev)
   const finish=()=>{
@@ -172,8 +178,8 @@ const routes=(()=>{
   let handoff
   try{
    const last=localStorage.getItem('lm.lastBook')
-   if(!key&&!mode&&last!==bookId&&volumes.some(v=>v.id===last)){
-    location.replace('?'+new URLSearchParams({book:last,open:'home'}));return
+   if(!key&&(!mode||mode==='shelf')&&last!==bookId&&volumes.some(v=>v.id===last)){
+    location.replace('?'+new URLSearchParams({book:last,open:'shelf'}));return
    }
    if(params.has('jump')){
     const ticket='lm.jump.'+params.get('jump')
@@ -197,7 +203,7 @@ const routes=(()=>{
    if(mode==='case'&&key===bookId&&trailTarget()>=0)startTrail(trailTarget())
    else if(['read','start','toc','map','split'].includes(mode)&&key===bookId)openVolume(volumes.findIndex(v=>v.id===bookId),mode)
    else{
-    screen=mode==='inbox'?'archive':Object.hasOwn(labels,mode)?mode:key?'home':'shelf'
+    screen=mode==='inbox'?'archive':Object.hasOwn(labels,mode)?mode:mode&&key?'home':'shelf'
     render()
     if(mode==='notes')notebook.actions.notebookExample()
     if(mode==='crop')collection.startWhenReady()
