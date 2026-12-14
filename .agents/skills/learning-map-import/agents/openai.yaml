@@ -1,0 +1,4 @@
+interface:
+  display_name: "Learning Map 导书"
+  short_description: "批量拆分 PDF 和 EPUB，核对目录、知识地图与页码并上架"
+  default_prompt: "使用 $learning-map-import 将指定书籍拆分、校验并导入本地书架。"
