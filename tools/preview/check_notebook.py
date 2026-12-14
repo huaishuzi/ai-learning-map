@@ -51,12 +51,6 @@ def verify(page, url):
     assert 'PDF 83' in content and '只要可积就可以' not in content
     click('nbSave')
     page.reload()
-    if page.locator('#notebook[open]').count():
-        click('nbClose')
-    if page.locator('#reader').count():
-        if page.locator('aside:visible').count():
-            click('close')
-        click('switchBook')
     click('archive')
     click('archiveTab', 'memo')
     assert page.locator('.nbFile').count() == 2
@@ -65,7 +59,7 @@ def verify(page, url):
     assert '连续性让函数不跳过中间值' in page.inner_text('#notebook')
     page.locator('.nbLink').filter(has_text='PDF 83').first.click()
     assert page.input_value('#page') == '83'
-    page.locator('[data-a=navBack]:visible').click()
+    page.locator('.nbBack').click()
     click('nbEdit')
     page.set_viewport_size({'width': 390, 'height': 844})
     click('nbSwitch')
@@ -74,12 +68,6 @@ def verify(page, url):
     click('nbSwitch')
     page.fill('#nbThought', '未完成的草稿')
     page.reload()
-    if page.locator('#notebook[open]').count():
-        click('nbClose')
-    if page.locator('#reader').count():
-        if page.locator('aside:visible').count():
-            click('close')
-        click('switchBook')
     click('archive')
     click('archiveTab', 'memo')
     click('openNotebook')

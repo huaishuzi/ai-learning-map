@@ -6,8 +6,6 @@ Object.assign(icons,{
 })
 const volumes=[...(window.studioLibrary?.publicDemo?[]:[{id:'primer',title:'C Primer Plus',first:1,last:book.meta.pages,label:'第 6 版 · 中文版',subtitle:'Stephen Prata'}]),
  ...(window.studioLibrary?.items||[]).map(m=>({id:m.id,title:m.book,first:1,last:m.pages,label:m.pages+' 页',subtitle:m.author}))]
-const listKey='lm.shelf.list'
-function shelfList(){try{return localStorage.getItem(listKey)==='1'}catch{return false}}
 function rememberReading(page){state.page=page}
 function bookmark(k){
  const v=volumes[k]
@@ -18,24 +16,20 @@ function bookmark(k){
 function openVolume(k,mode){
  const v=volumes[k]
  if(v.id!==bookId){
-  routes.swap(v,mode)
+  location.assign('?'+new URLSearchParams({book:v.id,open:mode}))
   return
  }
  closeSide()
  if(mode==='map'){focusId=pageTopic(bookmark(k).page);personal=false;go('map')}
- else if(mode==='toc'){if(screen!=='shelf')go('shelf');toc()}
- else if(mode==='split')go('split')
- else if(mode==='read'||mode==='start'){
-  backPages=[]
-  movePage(mode==='start'?1:bookmark(k).page,false,mode==='start'?0:state.ratio||0)
- }else go(mode)
+ else if(mode==='toc')toc()
+ else movePage(mode==='start'?1:bookmark(k).page,false,mode==='start'?0:state.ratio||0)
 }
 function shelf(){
  ensurePrimerCover()
  const ids=volumes.map((_,k)=>k)
- return '<div class="library '+(shelfList()?'libraryList':'')+'"><h1>书架</h1><div class="volumes">'+ids.map(k=>{
+ return '<div class="library '+(state.list?'libraryList':'')+'"><h1>书架</h1><div class="volumes">'+ids.map(k=>{
  const v=volumes[k],b=bookmark(k)
- return '<article class="volume"><button class="openBook" data-a="volume" data-id="'+k+'" aria-label="阅读'+esc(v.title)+'" title="'+esc(v.title)+' · '+esc(v.label)+'">'+jacket(v.id)+'</button><div class="volumeDesc"><h2>'+esc(v.title)+'</h2><p>'+esc(v.label)+'　·　'+esc(v.subtitle)+'</p></div><div class="bookMeta">'+(v.id===bookId?'<small class="activeBook">当前</small>':'')+'<span class="'+(b.progress!=='新书'?'progress':'')+'" style="--read:'+b.progress+'">'+b.progress+'</span><button data-a="more" data-id="'+k+'" aria-label="'+esc(v.title)+' 选项">'+icon('dots')+'</button></div></article>'
+ return '<article class="volume"><button class="openBook" data-a="volume" data-id="'+k+'" aria-label="阅读'+esc(v.title)+'" title="'+esc(v.title)+' · '+esc(v.label)+'">'+jacket(v.id)+'</button><div class="volumeDesc"><h2>'+esc(v.title)+'</h2><p>'+esc(v.label)+'　·　'+esc(v.subtitle)+'</p></div><div class="bookMeta"><span class="'+(b.progress!=='新书'?'progress':'')+'" style="--read:'+b.progress+'">'+b.progress+'</span><button data-a="more" data-id="'+k+'" aria-label="'+esc(v.title)+' 选项">'+icon('dots')+'</button></div></article>'
  }).join('')+'</div><small class="total">'+volumes.length+' 本书'+'</small></div>'
 }
 function dismissMenu(){$('#pop').hidden=true}
@@ -51,15 +45,14 @@ function menu(anchor,html){
 window.addEventListener('resize',dismissMenu)
 $('#surface').addEventListener('scroll',dismissMenu)
 const shelfActions={
- view:()=>{try{localStorage.setItem(listKey,shelfList()?'0':'1')}catch{}render()},
+ view:()=>{state.list=!state.list;save();render()},
 
  volume:k=>openVolume(k,'read'),
  start:k=>openVolume(k,'start'),
  options:()=>menu($('[data-a=options]'),(screen==='shelf'?B('file',icon('plus')+'载入本书 PDF')+B('chat',icon('spark')+'AI 对话'):B('shelf',icon('book')+'返回书架'))+B('toc',icon('list')+'教材目录')+B('archive',icon('clock')+'学习档案')+B('noteShelf',icon('pencil')+'我的笔记')),
  more:k=>{
   const v=volumes[k]
-  menu($('[data-a=more][data-id="'+k+'"]'),'<strong>'+esc(v.title)+'</strong><small>'+esc(v.label)+'　·　PDF '+v.first+' – '+v.last+'</small>'+B('volume',icon('book')+'打开阅读器',k)+B('start',icon('back')+'从头阅读',k)+B('volumeMap',icon('network')+'查看知识地图',k)+B('volumeToc',icon('list')+'教材目录',k)+B('volumePractice',icon('pencil')+'练习',k)+B('volumeNotes',icon('sheet')+'我的笔记',k))
+  menu($('[data-a=more][data-id="'+k+'"]'),'<strong>'+esc(v.title)+'</strong><small>'+esc(v.label)+'　·　PDF '+v.first+' – '+v.last+'</small>'+B('volume',icon('book')+'打开阅读器',k)+B('start',icon('back')+'从头阅读',k)+B('volumeMap',icon('network')+'查看知识地图',k)+B('volumeToc',icon('list')+'教材目录',k))
  },
- volumePractice:k=>openVolume(k,'practice'),volumeNotes:k=>{archiveTab='memo';openVolume(k,'archive')},
  volumeMap:k=>openVolume(k,'map'),volumeToc:k=>openVolume(k,'toc')
 }

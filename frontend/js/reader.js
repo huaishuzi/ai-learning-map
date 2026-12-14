@@ -37,7 +37,7 @@ async function primerCover(doc){
  document.querySelectorAll('.cover img[data-primer]').forEach(el=>el.src=cover)
 }
 function pdfView(){
- return '<section id="reader"><div class="readbar">'+I('toc','sidebar','教材目录')+I('fullsearch','search','搜索全书')+I('return','back','回到本次阅读的上一处页码')+B('crop',icon('crop')+'<span>框选</span>','','cropBtn')+'<div class="pagebar">'+I('prev','left','上一页')+'<input id="page" type="number" aria-label="PDF 页码" min="1" max="'+pageCount+'" value="'+pageNum+'"><small>/ '+pageCount+'</small>'+I('next','right','下一页')+'</div>'+I('smaller','minus','缩小页面')+I('larger','plus','放大页面')+I('mark','star','添加或移除书签',state.bookmarks.includes(pageNum)?'marked':'')+I('browse','eye',browse?'退出浏览模式（恢复文字选中）':'浏览模式（只翻页，不选中文字）',browse?'marked':'')+'</div><button class="wake" data-a="wake" aria-label="显示阅读工具">'+icon('up')+'</button><div id="viewport"><div id="paper"></div></div></section>'
+ return '<section id="reader"><div class="readbar">'+I('toc','sidebar','教材目录')+I('fullsearch','search','搜索全书')+I('return','back','返回上一处')+B('crop',icon('crop')+'<span>框选</span>','','cropBtn')+'<div class="pagebar">'+I('prev','left','上一页')+'<input id="page" type="number" aria-label="PDF 页码" min="1" max="'+pageCount+'" value="'+pageNum+'"><small>/ '+pageCount+'</small>'+I('next','right','下一页')+'</div>'+I('smaller','minus','缩小页面')+I('larger','plus','放大页面')+I('mark','star','添加或移除书签',state.bookmarks.includes(pageNum)?'marked':'')+I('browse','eye',browse?'退出浏览模式（恢复文字选中）':'浏览模式（只翻页，不选中文字）',browse?'marked':'')+'</div><button class="wake" data-a="wake" aria-label="显示阅读工具">'+icon('up')+'</button><div id="viewport"><div id="paper"></div></div></section>'
 }
 async function paintPDF(){
  const paper=$('#paper'),vp=$('#viewport')
@@ -87,7 +87,6 @@ function bindPDF(){
  let timer
  resizer=new ResizeObserver(()=>{const fit=vp.clientWidth+'x'+vp.clientHeight;if(fit===vp.dataset.fit)return;vp.dataset.fit=fit;clearTimeout(timer);timer=setTimeout(paintPDF,65)})
  resizer.observe(vp)
- vp.classList.toggle('browse',browse)
  bindTurn()
  const reader=vp.closest('#reader'),bar=reader.querySelector('.readbar')
  let lastY=vp.scrollTop
@@ -106,7 +105,7 @@ function bindPDF(){
   }
  if(!$('#paper')?.offsetHeight)return;scrollYratio=vp.scrollTop/Math.max(1,$('#paper').offsetHeight);state.ratio=scrollYratio;$('#float').hidden=true}
  $('#page').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
- $('#page').onchange=e=>{movePage(+e.target.value);routes.update()}
+ $('#page').onchange=e=>movePage(+e.target.value)
  vp.onpointerup=()=>setTimeout(()=>{
   if(browse||collection.active())return
   const s=getSelection(),txt=s.toString().trim()
@@ -123,8 +122,7 @@ function movePage(n,remember=true,ratio=0,dir=0){
  collection.stop()
  if(!Number.isInteger(n)||n<1||n>pageCount){if($('#page'))$('#page').value=pageNum;return}
  rememberReading(pageNum)
- if(!$('#reader'))backPages=[]
- else if(remember&&pageNum!==n)backPages.push({pageNum,scrollYratio,focusId})
+ if(remember&&pageNum!==n)backPages.push({pageNum,scrollYratio,focusId})
  $('#reader')?.classList.remove('quiet')
  scrollYratio=ratio;pageNum=n;state.page=n;rememberReading(n);state.ratio=ratio;focusId=pageTopic(n);state.started=true;save()
  selectedText='';$('#float').hidden=true
@@ -136,7 +134,6 @@ function movePage(n,remember=true,ratio=0,dir=0){
   if(dir)pageTurnAnimate(dir);else paintPDF()
   drawGraph()
  }
- if($('[data-a=return]'))$('[data-a=return]').disabled=!backPages.length
  if(panel==='info')info()
  if(panel==='chat')chatContext()
 }

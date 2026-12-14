@@ -14,7 +14,7 @@ async function searchIndex(key){
  })
  return hits
 }
-function fullSearch(term,scroll=0){
+function fullSearch(term){
  showSide('full','搜索全书','<form id="fullform"><input maxlength="80" id="fulltext" placeholder="输入术语或代码" value="'+esc(term)+'"><button class="primary">搜索</button></form><p id="count"></p><div id="hits"></div>')
  $('#fulltext').focus()
  $('#fullform').onsubmit=async e=>{
@@ -27,7 +27,6 @@ function fullSearch(term,scroll=0){
    if(id!==searchId)return
    counter.textContent='找到 '+rows.length+' 个匹配页面'
    hits.innerHTML=rows.map(([n,s])=>row('hit',s,n,'PDF '+n)).join('')
-   if(scroll)$('#content').scrollTop=scroll
   }
   try{
    if(!document.querySelector('#file').files.length){

@@ -212,7 +212,7 @@ const collection=(()=>{
  }
  async function refine(){
   if(processing)return
-  if(!auth){say('未连接 AI。可直接手动保存，或先收集后从右上角登录。');return}
+  if(!auth){say('未连接 AI。可直接手动保存，或先收集后从 AI 对话登录。');return}
   const m=staged,photo=image(m.imageId)
   if(m.text.length>4000)return say('请把原文缩短至 4000 字以内。')
   if(!confirm('将该选区的原图或文字、候选知识点名称发给华为云模型。识别结果需要你核对，继续吗？'))return

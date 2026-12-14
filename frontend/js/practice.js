@@ -28,27 +28,6 @@ const practice=(()=>{
  }
  const filtered=()=>bank.filter(q=>matches(q,group)&&Object.entries(criteria).every(([k,v])=>
   !v||(k==='topics'?listTopics(q).includes(+v):q[k]===v)))
- // Keep history entries small. Drafts, strokes and review dates stay in the book's own store.
- function snapshot(){
-  return {group,criteria:{...criteria},current,queue:current?[...queue]:[],
-   attempt:current?{...attempt}:{},pen:!!current&&pen}
- }
- function restore(view){
-  load()
-  group=Object.hasOwn(labels,view?.group)?view.group:'all'
-  criteria={...view?.criteria}
-  const ids=new Set(bank.map(q=>q.id))
-  current=ids.has(view?.current)?view.current:''
-  queue=current&&Array.isArray(view.queue)?view.queue.filter(id=>ids.has(id)):[]
-  if(current&&!queue.includes(current))queue=[current]
-  pen=!!current&&!!view.pen
-  attempt=current?{...view.attempt}:{}
-  const saved=attempt.recorded&&db.rows[current]?.history.find(a=>a.time===attempt.time)
-  if(saved){
-   attempt.grade=saved.score
-   if(attempt.gap!==saved.gap)attempt.gap=saved.gap
-  }
- }
  // Pair recent difficulties with unseen variants before filling with due work.
  function reviewSet(visible){
   const weak=visible.filter(q=>latest(q)?.score<2).sort((a,b)=>latest(a).score-latest(b).score||infoFor(a).next-infoFor(b).next)
@@ -101,7 +80,7 @@ const practice=(()=>{
   return '<section class="pcSolutions"><h2>'+caption+'</h2>'+
    (objective(q)?'<p>参考答案　'+String.fromCharCode(65+q.correct)+'　'+esc(q.choices[q.correct])+'</p>':'')+
    ((q.steps||[]).map(stepLink).join('')||'<p>这道题暂无分步解析。可回看原书，自行核对。</p>')+
-   (q.alternative?'<details'+(attempt.alternative?' open':'')+'><summary>另一种解法</summary><p>'+esc(q.alternative)+'</p>'+B('pracClip',icon('plus')+' 收集另一种解法','alt')+'</details>':'')+
+   (q.alternative?'<details><summary>另一种解法</summary><p>'+esc(q.alternative)+'</p>'+B('pracClip',icon('plus')+' 收集另一种解法','alt')+'</details>':'')+
    (listTopics(q).length?'<h3>卡在哪一步？可选一个知识点，标在我的地图上。</h3><div class="pcFlex">'+
     listTopics(q).map(i=>B('pracGap',(attempt.gap===i?'✓ ':'')+esc(topicName(i)),i,attempt.gap===i?'pcChosen':'')).join('')+
     (attempt.gap!=null?B('topic',icon('network')+' 查看地图',attempt.gap):'')+'</div>':'')+
@@ -175,8 +154,6 @@ const practice=(()=>{
   const q=bank.find(q=>q.id===current)
   if(!q)return
   const r=edit(q)
-  const more=$('.pcSolutions details'),view=attempt
-  if(more)more.ontoggle=()=>{view.alternative=more.open}
   if($('#pcText'))$('#pcText').oninput=e=>{r.text=e.target.value;autosave()}
   if($('#pcInk'))canvasDraft($('#pcInk'),r)
  }
@@ -224,20 +201,12 @@ const practice=(()=>{
  }
  function recordPractice(q,score){
   const r=edit(q)
-  const time=attempt.recorded?attempt.time:Math.max(Date.now(),(latest(q)?.time||0)+1)
-  const item={time,score,choice:attempt.choice,hint:!!attempt.hint,gap:attempt.gap,
+  const item={time:attempt.time??=Date.now(),score,choice:attempt.choice,hint:!!attempt.hint,gap:attempt.gap,
    checked:objective(q)&&attempt.choice!=null?attempt.choice===q.correct:null}
-  // Back/forward can revisit an older attempt after this question has been retried.
-  if(attempt.recorded){
-   const index=r.history.findIndex(a=>a.time===time)
-   if(index<0)return toast('这次作答已超出保留范围，请重新练习')
-   r.history[index]=item
-  }else{
-   r.history=r.history.slice(-39);r.history.push(item)
-   attempt.recorded=true;attempt.time=time
-  }
-  attempt.grade=score
-  if(latest(q)===item)r.next=time+delay[score]*60000
+  if(attempt.recorded)r.history.pop()
+  r.history=r.history.slice(-39);r.history.push(item)
+  attempt.recorded=true;attempt.grade=score
+  r.next=item.time+delay[score]*60000
   saveBank()
  }
  function materials(){
@@ -250,10 +219,17 @@ const practice=(()=>{
  }
  const active=()=>bank.find(q=>q.id===current)
  const actions={
-  calcPractice:()=>openVolume(volumes.findIndex(v=>v.id===calculusId),'practice'),
+  calcPractice:()=>location.assign('?book='+calculusId+'&open=practice'),
   pracBack:()=>{current='';render()},
   pracOpen:open,
-  pracPage:p=>{closeSide();movePage(+p)},
+  pracPage:p=>{
+   const y=$('#surface').scrollTop
+   closeSide();movePage(+p)
+   const back=document.createElement('button')
+   back.id='practiceReturn';back.className='nbBack';back.innerHTML=icon('left')+' 返回练习'
+   back.onclick=()=>{go('practice');$('#surface').scrollTop=y}
+   document.body.appendChild(back)
+  },
   pracMove:step=>enter(queue[number()+Number(step)]),
   pracRetry:()=>enter(current),
   pracGroup:k=>{group=k;render()},
@@ -328,5 +304,5 @@ const practice=(()=>{
    askBox.focus()
   }
  }
- return {html,bind,actions,forTopic,issues,visited,open,materials,snapshot,restore}
+ return {html,bind,actions,forTopic,issues,visited,open,materials}
 })()

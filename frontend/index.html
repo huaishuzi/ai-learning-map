@@ -8,14 +8,13 @@
 <link rel="stylesheet" href="node_modules/@fontsource-variable/newsreader/index.css">
 <link rel="stylesheet" href="node_modules/@fontsource-variable/noto-sans-sc/index.css">
 <link rel="stylesheet" href="node_modules/@fontsource-variable/noto-serif-sc/index.css">
-<link rel="stylesheet" href="css/sky.css?v=type4"><link rel="stylesheet" href="css/navigator.css"><link rel="stylesheet" href="css/notebook.css"><link rel="stylesheet" href="css/practice.css"><link rel="stylesheet" href="css/collection.css"><link rel="stylesheet" href="css/routes.css?v=2"><link rel="stylesheet" href="css/account.css"></head><body>
-<header><button class="brand" data-a="home" aria-label="Learning Map 主页"><svg viewBox="0 0 32 32" width="27" fill="currentColor"><path d="M1 8 10 3V24L1 29Z M12 3 20 8V29L12 24Z M22 8 31 3V24L22 29Z"/></svg><b>Learning Map</b></button><div class="navContext" id="routeBar"></div><nav></nav><div class="headerRight"><button data-a="account" class="accountButton" aria-label="账户登录"><span class="accountLabel">登录</span></button><div id="tools"></div></div></header>
+<link rel="stylesheet" href="css/sky.css?v=type4"><link rel="stylesheet" href="css/navigator.css"><link rel="stylesheet" href="css/notebook.css"><link rel="stylesheet" href="css/practice.css"><link rel="stylesheet" href="css/collection.css"></head><body>
+<header><button class="brand" data-a="home" aria-label="Learning Map 主页"><svg viewBox="0 0 32 32" width="27" fill="currentColor"><path d="M1 8 10 3V24L1 29Z M12 3 20 8V29L12 24Z M22 8 31 3V24L22 29Z"/></svg><b>Learning Map</b></button><nav></nav><div id="tools"></div></header>
 <div id="pop" hidden></div>
 <main><div id="surface"></div><aside hidden><div class="bar" id="asidehead"></div><div id="content"></div>
 <form id="talk" hidden><div id="quote"></div><textarea id="question" rows="2" maxlength="1120" placeholder="输入问题，Enter 发送" aria-label="输入问题"></textarea><div class="bar"><button type="button" id="model" data-a="settings"></button><button class="primary" aria-label="发送"><i data-icon="up"></i></button></div></form></aside></main>
 <dialog><div class="bar"><i data-icon="search"></i><input id="q" placeholder="搜索知识、章节、学习记录"><button data-a="esc">Esc</button></div><div id="results"></div></dialog>
 <dialog id="notebook" aria-label="自选笔记"></dialog>
-<dialog id="account" aria-label="账户登录"></dialog>
 <dialog id="refiner" aria-label="处理选区"></dialog>
 <div id="float" hidden></div><div role="status" id="toast" hidden></div>
 <input hidden type="file" accept=".pdf" id="file">
@@ -35,9 +34,7 @@
 <script src="data/question-bank.js"></script>
 <script src="js/collection.js"></script>
 <script src="js/practice.js"></script>
-<script src="js/routes.js?v=2"></script>
-<script src="js/app.js?v=14"></script>
+<script src="js/app.js?v=13"></script>
 <script src="js/chat.js"></script>
-<script src="js/account.js"></script>
 <script src="js/liquid.js?v=type"></script>
 </body></html>
