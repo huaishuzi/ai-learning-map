@@ -1,7 +1,8 @@
 """问答路由：非流式 + 流式（SSE）提问并自动归类、落库 qa_records（需 JWT 鉴权）。
 
 支持多轮上下文与三级归类：
-  - 调用大模型前，先查当前用户在该学科下最近 3 条历史问答（按时间正序）拼进 messages；
+  - 调用大模型前，先查当前用户在该学科下最近 50 条历史问答（按时间正序）拼进 messages，
+    并对历史总字数做 15000 字硬截断，防止极端情况下烧光 Token 额度；
   - 解析模型返回的 primary_node_id / related_node_ids，分别存入 node_id / related_node_ids；
   - 历史只作上下文，不返回给前端；related_node_ids 随响应（含 SSE done）返回前端。
 """
@@ -56,9 +57,29 @@ def _load_subject_nodes(db: Session, subject_id: int):
     return node_dicts, by_id, candidates, uncategorized
 
 
-def _load_history(db: Session, user_id: int, subject_id: int, limit: int = 20) -> list:
+# 超长上下文无损记忆方案的参数：
+# - HISTORY_LIMIT：多轮对话最多回溯的历史条数（力大砖飞，尽量多给上下文）；
+# - HISTORY_MAX_CHARS：历史总字数硬上限，拼 messages 前按字符数兜底截断，
+#   确保极端情况下也不会把 Token 额度一次性烧光（15000 字 ≈ 7500 个汉字，很安全）。
+HISTORY_LIMIT = 50
+HISTORY_MAX_CHARS = 15000
+
+
+def _load_history(
+    db: Session,
+    user_id: int,
+    subject_id: int,
+    limit: int = HISTORY_LIMIT,
+    max_chars: int = HISTORY_MAX_CHARS,
+) -> list:
     """查询当前用户在该学科下最近 limit 条历史问答，返回按时间正序的
     [{"question": ..., "answer": ...}]。
+
+    两重保护：
+    1) 条数上限：最多回溯 HISTORY_LIMIT(50) 条，尽量保留长上下文；
+    2) 字数硬截断：从最新一条往前累加 question+answer 的字符数，
+       一旦超过 max_chars(15000) 就丢弃更早的记录；若最新一条自身就超限，
+       则按剩余额度截断它的 question/answer，保证既不丢最近上下文又不超上限。
 
     注意：调用方必须在写入本轮新记录之前调用，这样结果天然不含当前这条新记录。
     """
@@ -72,7 +93,36 @@ def _load_history(db: Session, user_id: int, subject_id: int, limit: int = 20) -
         .limit(limit)
     ).all()
     # 倒序取出最近 N 条后，反转成时间正序，符合对话先后顺序
-    return [{"question": r.question, "answer": r.answer} for r in reversed(rows)]
+    ordered = [
+        {"question": r.question or "", "answer": r.answer or ""}
+        for r in reversed(rows)
+    ]
+
+    # 从最新一条开始向前累加字数，超出上限即停止（保留最近、丢弃更早）
+    kept: list[dict] = []
+    total = 0
+    for item in reversed(ordered):
+        cost = len(item["question"]) + len(item["answer"])
+        if total + cost <= max_chars:
+            kept.append(item)
+            total += cost
+            continue
+        # 走到这里说明这条放不下：若还没有保留任何记录（最新一条自身就超限），
+        # 则按剩余额度截断它，避免“要么全有、要么全无”。
+        if not kept:
+            budget = max_chars - total
+            question = item["question"]
+            if len(question) >= budget:
+                kept.append({"question": question[:budget], "answer": ""})
+            else:
+                kept.append({
+                    "question": question,
+                    "answer": item["answer"][: budget - len(question)],
+                })
+        break
+
+    kept.reverse()
+    return kept
 
 
 def _resolve(chosen_id, by_id: dict, uncategorized):
@@ -236,7 +286,7 @@ def ask(
         model_name = "mock"
     else:
         candidate_text = llm.build_candidate_text(candidates, by_id)
-        # 查最近 3 条历史（本轮记录尚未 add，故不含当前新问题）
+        # 查最近 50 条历史（含 15000 字硬截断；本轮记录尚未 add，故不含当前新问题）
         history = _load_history(db, current_user.id, req.subject_id)
         content, error = llm.call_model(req.question, candidate_text, history)
         if error:
