@@ -1,0 +1,83 @@
+/* Keep the worksheet quiet; status and navigation sit outside the writing area. */
+.practice{--pc-line:#31496618;--pc-dim:#66798a;--pc-blue:#335f83;min-width:0;overflow-wrap:anywhere}
+.practice.wrap{width:min(1040px,89%);padding:26px 0 85px;animation:none}
+.practice button{border-radius:22px;transition:background .15s,box-shadow .15s}
+.practice button:hover{background-color:#e9f3fb}
+.practice button:active{transform:translateY(1px)}
+.practice :focus-visible{outline:2px solid #719bc0;outline-offset:1px}
+.practice small,.practice h3{color:var(--pc-dim);font-size:13px}
+.pcFlex,.pcTabs,.pcFilters,.pcHead,.pcActions,.pcLine,.pcChoice,.pcRate,.pcNav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pcHead,.pcNav,.pcActions,.pcLine{justify-content:space-between}
+.pcHead{margin:0 0 19px}
+.pcHead>div:first-child{min-width:0;flex:1}
+.pcHead h1{margin-bottom:5px}
+.pcTabs{margin:20px 0 14px;gap:4px}
+.pcTabs button,.pcActions button,.pcNav button{font-size:14px;color:#415363}
+.pcTabs small{font-size:12px;color:#56738c;font-variant-numeric:tabular-nums}
+.practice .pcOn,.practice .pcPrimary{background:var(--lens-white);box-shadow:var(--lens-shadow);font-weight:590;color:var(--ink)}
+.practice .pcPrimary{padding:10px 18px}
+.practice .pcFilters{padding:4px 0 20px;gap:9px}
+.practice select{width:auto;max-width:185px;cursor:pointer;color:#334957;background:#ffffff96;border:1px solid #455f721c;font-size:13px;border-radius:12px;padding:7px 10px;box-shadow:none}
+.pcList{border-top:1px solid var(--pc-line)}
+.pcList .pcRow{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--pc-line)}
+.pcRow .pcTitle{text-align:left;border-radius:12px;white-space:normal;padding:16px 10px;flex:1;justify-content:flex-start;gap:16px}
+.pcTitle span{display:block;min-width:0;font-size:16px;flex:1;font-weight:540}
+.pcIndex{font-weight:460;color:#8593a1;min-width:26px;font-size:14px;text-align:center;font-variant-numeric:tabular-nums}
+.pcTitle span small{display:block;margin-top:4px;font-weight:400;font-size:12px}
+.practice .pcStar{color:#8799a8}
+.practice .pcStar[aria-pressed=true] svg{color:var(--pc-blue);fill:#cae5fc}
+.pcProgress{height:4px;border-radius:5px;background:#5884a31a;overflow:hidden}
+.pcProgress span{display:block;height:100%;background:#82b5d9;border-radius:5px;transition:width .2s}
+.pcNav{margin-bottom:14px}
+.pcNav .pcFlex{gap:0}
+.pcPaper{background:#ffffffeb;border:1px solid var(--pc-line);border-radius:25px;padding:clamp(20px,3.8cqw,44px);box-shadow:0 15px 48px #23496f08}
+.pcPaper h2{font-size:clamp(20px,2.4cqw,26px);line-height:1.55;margin:10px 0;font-family:var(--font)}
+.pcPaper .pcStem{color:#1e2831;font-size:18px;line-height:1.9;white-space:pre-wrap}
+.pcPaper img{max-width:100%;max-height:55vh;object-fit:contain}
+.pcChoice{margin:22px 0}
+.pcChoice button,.pcRate button{flex:1;text-align:left;justify-content:flex-start;white-space:normal;min-width:140px;padding:12px 16px;border:1px solid var(--pc-line);border-radius:15px}
+.pcChoice button:disabled{opacity:1;cursor:default}
+.pcChoice b{font-size:13px;color:#50677d}
+.pcChoice [aria-pressed=true],.pcRate .pcSelected{background:#edf6fd;border-color:#a0c4e2}
+.pcTools{border-top:1px solid var(--pc-line);margin-top:24px;padding:14px 0}
+.pcTools button,.pcSolutions button{font-size:13px;color:var(--pc-blue)}
+.pcDraft textarea,.pcDraft canvas{display:block;width:100%;background:#f8fafc;border:1px solid #61799017;border-radius:15px;min-height:126px}
+.pcDraft textarea{padding:16px 20px;line-height:1.8;font-size:15px}
+.pcDraft canvas{touch-action:none;cursor:crosshair;aspect-ratio:2;min-height:0}
+.pcActions{margin-top:18px}
+.pcSolutions{margin:24px 0 0;border-top:1px solid var(--pc-line);padding-top:20px}
+.pcSolutions p{font-size:15px;line-height:1.85;color:#2e4152}
+.pcSolutions h3{font-weight:580;font-size:15px;color:#263d52;margin:22px 0 8px}
+.pcStep{display:flex;align-items:baseline;gap:10px}
+.pcStep p{flex:1;margin:6px 0;min-width:0}
+.pcStep button{flex:none}
+.pcRate{margin:10px 0}
+.pcRate button{justify-content:center;text-align:center;min-width:90px;padding:10px 6px}
+.pcRate small{font-size:12px}
+.pcEmpty{text-align:center;padding:60px 0}
+.pcEmpty button{margin:15px auto}
+.pcBanner{background:#eef6fc;border-radius:15px;color:#355675;padding:14px 18px;line-height:1.7;margin-top:14px}
+.pcSolutions .pcChosen{background:#edf4fa;color:#264c70}
+.pcActions .pcFlex{gap:3px}
+.pcLine>small{flex:1;min-width:92px}
+@container(max-width:690px){
+ .practice.wrap{width:calc(100% - 32px);padding-top:15px}
+ .pcHead .pcPrimary{padding:8px 12px;font-size:13px}
+ .pcTabs button{font-size:13px;padding:6px 8px}
+ .pcFilters select{flex:1 0 40%;max-width:none}
+ .pcRow .pcTitle{gap:10px;padding:14px 3px}
+ .pcIndex{display:none}
+ .pcTitle span{font-size:14px}
+ .pcPaper{padding:19px 15px}
+ .pcPaper .pcStem{font-size:16px}
+ .pcChoice button{flex-basis:100%}
+ .pcRate button{flex-direction:column;gap:2px;min-width:72px}
+ .pcNav button,.pcActions button,.pcTools button{padding:6px 8px;font-size:13px}
+ .pcDraft textarea{font-size:16px}
+
+ .pcStep{gap:3px}
+ .pcStep button{padding:8px 4px}
+ .pcNav,.pcNav .pcFlex{gap:1px}
+}
+@media(max-width:590px){body[data-screen=practice] #tools{display:none}}
+@media(prefers-reduced-motion:reduce){.practice *{transition:none!important}}

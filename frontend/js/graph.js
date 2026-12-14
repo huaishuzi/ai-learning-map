@@ -52,7 +52,8 @@ function drawGraph(reset=true,animate=true){
  const stamp=w+'x'+h+'|'+i+'|'+personal
  if(!reset&&plane.dataset.stamp===stamp)return
  plane.dataset.stamp=stamp
- const narrow=w<620&&h>395,coords=new Map(),edges=[],notes=[],active=unique([...trails.flatMap(t=>t.visited),...notebook.indices(),...historyList.filter(r=>!r.removed&&topics[r.i]).map(r=>r.i)]).filter(j=>topics[j])
+ const weak=practice.issues()
+ const narrow=w<620&&h>395,coords=new Map(),edges=[],notes=[],active=unique([...trails.flatMap(t=>t.visited),...notebook.indices(),...practice.visited(),...historyList.filter(r=>!r.removed&&topics[r.i]).map(r=>r.i)]).filter(j=>topics[j])
  if(personal){
   if(!active.length){plane.innerHTML='<div class="empty">'+icon('network')+'<h2>从一个问题开始</h2><p>探索过的知识与已归档的提问会出现在这里。</p>'+B('explore','开始探索','','primary')+'</div>';return}
   active.forEach((j,k)=>{
@@ -115,7 +116,7 @@ function drawGraph(reset=true,animate=true){
  }
  for(const [j,[x,y]] of coords){
   const count=related(j).length,p=cur.get(j),[hx,hy]=[p[0],p[1]],hd=haloDelay.get(j)
-  markup+='<button class="pin '+(j===i?'core ':'')+(count||mastered[j]||learningStatus(j)==='验证通过'?'live':'')+'" data-a="node" data-id="'+j+'" style="left:'+hx.toFixed(1)+'px;top:'+hy.toFixed(1)+'px">'+(hd?'<i class="halo" style="animation-delay:'+hd+'"></i>':'')+'<b></b><span>'+esc(topicName(j))+(personal&&learningStatus(j)?'<small>'+esc(learningStatus(j))+'</small>':count?' · '+count:'')+'</span></button>'
+  markup+='<button class="pin '+(j===i?'core ':'')+(count||mastered[j]||learningStatus(j)==='验证通过'?'live':'')+'" data-a="node" data-id="'+j+'" style="left:'+hx.toFixed(1)+'px;top:'+hy.toFixed(1)+'px">'+(hd?'<i class="halo" style="animation-delay:'+hd+'"></i>':'')+'<b></b><span>'+esc(topicName(j))+(weak.includes(j)?'<small class="weakPoint">待练习</small>':personal&&learningStatus(j)?'<small>'+esc(learningStatus(j))+'</small>':count?' · '+count:'')+'</span></button>'
  }
  for(const j of ghostIds){
   const [gx,gy]=prev.get(j)

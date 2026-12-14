@@ -38,6 +38,47 @@ def check_organize(client, config):
         assert client.post(url, json=request).status_code == 502
 
 
+def check_refine(client, config):
+    url = "/api/v1/qa/refine"
+    topic = dict(index=53, title="积分中值定理")
+    request = dict(mode="question", text="区间长度是 4，积分为 12，平均值是多少？", candidates=[topic])
+    png = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0l"
+           "EQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
+    image = dict(request, text="", image=png)
+    with patch("app.routers.guide._client_kwargs", return_value=(None, "no key")):
+        assert client.post(url, json=request).status_code == 503
+    with patch("openai.OpenAI") as model, patch("app.routers.guide._client_kwargs", return_value=(config, None)):
+        create = model.return_value.__enter__.return_value.chat.completions.create
+        for bad in [dict(text="  "), dict(text="a"*4001), dict(image="https://example.invalid/img"),
+                    dict(image=png.replace("png", "jpeg")), dict(image=png+"!"), dict(image=png+"a"*2796200),
+                    dict(candidates=[topic, topic]), dict(candidates=[dict(topic, index=i) for i in range(81)])]:
+            assert client.post(url, json={**request, **bad}).status_code == 422
+        with patch.dict(os.environ, MAAS_VISION_MODEL=""):
+            response = client.post(url, json=image)
+            assert response.status_code == 503 and "MAAS_VISION_MODEL" in response.json()["detail"]
+        create.assert_not_called()
+        clip = dict(title="计算平均值", category="平均值", topic=53, body=request["text"],
+                    solution="12 ÷ 4 = 3", hint="检查区间长度")
+        msg = create.return_value.choices[0].message
+        msg.content = json.dumps(clip)
+        assert client.post(url, json=request).json() == dict(clip, solution="")
+        assert create.call_args.kwargs["model"] == config["model"]
+        assert json.loads(create.call_args.kwargs["messages"][1]["content"]) == request
+        note = dict(request, mode="note", text=request["text"] + "\n答案：12 ÷ 4 = 3")
+        assert client.post(url, json=note).json() == clip
+        with patch.dict(os.environ, MAAS_VISION_MODEL="test-vision"):
+            msg.content = json.dumps(dict(clip, topic=None, solution=""))
+            assert client.post(url, json=image).json() == dict(clip, topic=None, solution="")
+            assert create.call_args.kwargs["model"] == "test-vision"
+            parts = create.call_args.kwargs["messages"][1]["content"]
+            assert png not in parts[0]["text"] and parts[1]["image_url"]["url"] == png
+        for invalid in (dict(clip, topic=54), dict(clip, topic="53"), dict(clip, body=" "), {}):
+            msg.content = json.dumps(invalid)
+            assert client.post(url, json=request).status_code == 502
+        create.side_effect = TimeoutError()
+        assert client.post(url, json=request).status_code == 502
+
+
 def check(folder):
     password = secrets.token_urlsafe(18)
     os.environ.update(SECRET_KEY=secrets.token_hex(32), DEBUG="false", DEMO_PASSWORD=password,
@@ -61,6 +102,7 @@ def check(folder):
             url = "/api/v1/qa/guide"
             assert client.post(url, json={}).status_code == 401
             assert client.post("/api/v1/qa/organize", json={}).status_code == 401
+            assert client.post("/api/v1/qa/refine", json={}).status_code == 401
             login = client.post("/api/v1/auth/login", data=dict(username="navigator", password=password))
             token = login.json()["access_token"]
             client.headers.update({"Authorization": "Bearer " + token})
@@ -69,6 +111,7 @@ def check(folder):
                        candidates=[dict(index=0, title="定积分", summary="")])
             config = dict(api_key="test", base_url="https://example.invalid", timeout=10, model="test")
             check_organize(client, config)
+            check_refine(client, config)
             with patch("openai.OpenAI") as model, patch("app.routers.guide._client_kwargs", return_value=(config, None)):
                 msg = model.return_value.__enter__.return_value.chat.completions.create.return_value.choices[0].message
                 for gap, status in ((0, 200), (None, 200), (9, 502)):

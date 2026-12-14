@@ -1,0 +1,72 @@
+/* Keep reading space intact. The capture layer only owns input during a selection. */
+#reader.cropping .readbar{opacity:0;pointer-events:none}
+.cropOverlay{position:absolute;inset:0;z-index:4;cursor:crosshair;touch-action:none;user-select:none;overflow:hidden;box-shadow:inset 0 0 0 1.5px #7aabcf}
+.cropOverlay div{position:absolute;outline:1.5px solid #538dbb;background:#acd9fa21;box-shadow:0 0 0 3000px #132c462a;pointer-events:none}
+.cropTip{display:flex;align-items:center;gap:12px;position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:5;white-space:nowrap;color:#375871;font-size:14px;box-shadow:var(--lens-shadow);background:#f7fcffed;backdrop-filter:blur(15px);padding:5px 8px 5px 20px;border-radius:40px}
+.cropTip button{color:var(--ink)}
+.cropBtn{gap:4px}
+#float{overflow:auto;max-width:calc(100vw - 14px)}
+#notebook .clipImage,.clipImage{display:block;max-width:100%;height:auto;border:1px solid #293d5015;border-radius:10px;background:white;margin:10px 0}
+#notebook .nbChoice .clipImage{max-height:74px;object-fit:contain;margin:3px 0}
+#refiner{padding:0;width:min(920px,94vw);height:fit-content;max-height:90dvh;background:#fbfdff;box-shadow:0 22px 90px -12px #2a3b5548;border-radius:26px;overflow:hidden}
+#refiner[open]{display:flex;flex-direction:column;animation:nb-in .18s ease-out}
+#refiner::after{display:none}
+#refiner::backdrop{backdrop-filter:blur(5px);background:#17315029}
+#refiner.rfCapture{width:min(630px,94vw)}
+#refiner :is(input,textarea,select){font:inherit;font-size:15px;border:1px solid #e3ebf0;background:white;box-shadow:none;display:block;padding:10px 12px;width:100%;margin:6px 0 0;border-radius:12px;color:var(--ink)}
+#refiner textarea{resize:vertical;line-height:1.65}
+#refiner :is(input,textarea,select):focus{outline:1.5px solid var(--sky-ring)}
+#refiner label,#rfStatus,.rfHead span,.clipCopy small,.inboxHead small{color:#5b7286;font-size:13px;letter-spacing:.01em}
+.rfHead,.rfButtons,.inboxHead,.clipRow,.clipOps,.clipCopy small{display:flex;align-items:center;gap:8px}
+.rfHead,.rfButtons{padding:13px 21px;flex:none}
+.rfHead{border-bottom:1px solid #43678818;background:linear-gradient(120deg,#e9f5ff,#f6faff);gap:14px}
+.rfHead strong{font-size:17px}
+.rfHead button{margin-left:auto}
+.rfMain{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:white}
+.rfEditing .rfMain{display:grid;grid-template-columns:42% 58%}
+.rfOriginal{min-width:0;padding:20px 26px;align-self:start}
+.rfOriginal blockquote{color:#32485b;line-height:1.8}
+.rfOriginal img.clipImage{margin:0 auto;max-height:43vh;object-fit:contain}
+.rfFields{display:grid;gap:14px;padding:24px;min-width:0;background:linear-gradient(#f3f8fc,#fff)}
+.rfFields>div{display:grid;grid-template-columns:42% 1fr;gap:10px}
+.rfFields label{min-width:0}
+#rfStatus{padding:10px 24px 0;overflow:auto;max-height:26dvh;flex:none}
+#rfStatus button{display:inline-flex;color:#285a82;font-weight:580}
+.rfProposal{white-space:pre-wrap;background:white;line-height:1.8;overflow-wrap:anywhere;color:var(--ink);padding:10px 14px}
+.rfButtons{justify-content:flex-end;flex-wrap:wrap;padding-top:9px}
+.rfButtons .launch{margin-left:7px}
+.rfButtons button:first-child:not(:last-child){margin-right:auto}
+.inboxHead{margin-top:24px;padding:10px 0;border-bottom:1px solid var(--line)}
+.inboxHead [data-a=beginCrop]{margin-left:auto}
+.clipRow{align-items:flex-start;gap:18px;padding:23px 6px;border-bottom:1px solid #34445714}
+.clipRow [role=checkbox]{border-radius:50%;width:21px;height:21px;color:transparent;border:1px solid #abbdcb;padding:0;flex:none;margin-top:5px}
+.clipRow [aria-checked=true]{color:white;background:#457ca5}
+.clipCopy{flex:1;min-width:0;overflow-wrap:anywhere}
+.clipCopy img{max-height:185px;object-fit:contain}
+.clipCopy small button{padding:4px 7px;font-size:13px;color:#406f95}
+.clipCopy small svg{width:12px}
+.clipCopy strong{font-size:17px;display:block;margin:6px 0;font-weight:600}
+.clipCopy p{color:#364550;line-height:1.8;max-width:74ch;white-space:pre-wrap}
+.clipOps{gap:13px}
+.clipOps button{font-size:13px;padding:5px;color:#446886}
+.clipOps button:last-child{color:#687986}
+.pin .weakPoint{color:#975c21}
+body[data-screen=archive] .tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}
+@media(max-width:740px){
+ .rfEditing .rfMain{display:block}
+ .rfButtons{padding:9px 12px;gap:2px}
+ .rfButtons .launch,.rfButtons button{font-size:13px;padding:10px}
+ .rfOriginal,.rfFields{padding:15px}
+ #refiner :is(input,textarea,select){font-size:16px}
+ #rfStatus{padding:10px 16px 0}
+ .readbar .cropBtn span{display:none}
+ .inboxHead{gap:4px}.inboxHead button{padding:8px;font-size:13px}
+ body[data-screen=archive] .tabs button{padding:8px;font-size:13px}
+ body[data-screen=archive] .tabs{gap:1px}
+}
+@container(max-width:590px){
+ .readbar .cropBtn span{display:none}
+ .readbar{overflow-x:auto;scrollbar-width:none}
+ .readbar button{flex:none}
+}
+@media(prefers-reduced-motion:reduce){#refiner[open]{animation:none}}

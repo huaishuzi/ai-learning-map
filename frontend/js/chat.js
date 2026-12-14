@@ -9,7 +9,7 @@ function chat(){
  const msgs=historyList.map((r,j)=>j<chatStart?'':'<div class="user">'+esc(r.q)+'</div>'+(r.quote?'<blockquote>'+esc(r.quote.slice(0,120))+'</blockquote>':'')+'<p data-reply="'+j+'">'+esc(r.answer)+'</p>'+
  (j===historyList.length-1&&!busy&&r.followup&&!r.dismissed?'<div class="basis"><small>想确认一下</small><p>'+esc(r.followup)+'</p><small>直接在下方回答，或'+B('dismissProbe','跳过追问',j,'text')+'</small></div>':'')+
  (j===historyList.length-1&&!busy?B('diagnoseChat',/不懂|不会|不明白|为什么|看不|怎么|卡住|不理解/.test(r.q)?'还卡在哪一步？一起找原因':'深入诊断',j,'aiGuide'):'')+
- (r.summary?'<div class="receipt">'+B('clipAnswer',icon('plus')+' 加入笔记',j,'text')+B('record',icon('network')+(r.removed?'整理归档':'已归档 · '+esc(r.title)),j,'text')+(topics[r.i]?B('showMap','知识地图',j,'soft')+B('refs','原书出处',j,'soft'):'')+'</div>':'')+(r.k===6&&j===historyList.length-1?row('ask',library[7][2],7):'')).join('')
+ (r.summary?'<div class="receipt">'+B('collectReply','收集',j,'text')+B('clipAnswer',icon('plus')+' 加入笔记',j,'text')+B('record',icon('network')+(r.removed?'整理归档':'已归档 · '+esc(r.title)),j,'text')+(topics[r.i]?B('showMap','知识地图',j,'soft')+B('refs','原书出处',j,'soft'):'')+'</div>':'')+(r.k===6&&j===historyList.length-1?row('ask',library[7][2],7):'')).join('')
  const suggest=isPrimer?unique([sampleFor(focusId)??6,8,11,6]).slice(0,3):[]
  showSide('chat',icon('spark')+' AI 对话',B('new',icon('plus')+' 新对话','','text')+msgs+(busy?'<p>正在整理回答…</p>':(!msgs||!historyList.at(-1)?.summary?'<h2>想了解哪一部分？</h2><p>'+(auth?'提问会结合引用和上一轮摘要。':!isPrimer?'本书暂无预设问答，请连接项目后端。':'离线模式使用预设问答，可连接项目后端自由提问。')+'</p>'+suggest.map(k=>row('ask',library[k][2],k)).join(''):'')))
  chatContext()
@@ -41,7 +41,7 @@ async function send(q){
 }
 function record(j){
  const r=historyList[j]
- showSide('record','知识归档',B('chat',icon('left')+' 对话','','text')+'<h3>标题</h3><input id="rtitle" value="'+esc(r.title)+'"><h3>浓缩要点</h3><textarea id="summary" rows="5">'+esc(r.summary)+'</textarea><select>'+topics.map((t,i)=>'<option value="'+i+'" '+(r.i===i?'selected':'')+'>'+esc(t.title)+'</option>').join('')+'</select><div class="buttons">'+B('saveRec',r.removed?'加入地图':'保存',j,'primary')+(r.removed?'':B('remove','收回节点',j))+'</div>'+B('clipAnswer',icon('plus')+' 加入笔记',j,'text')+'<h3>原始问答</h3><b>'+esc(r.q)+'</b><p>'+esc(r.answer)+'</p>'+row('source','提问位置',r.page,'PDF '+r.page)+(r.i>=0?refRows(r.i,r):''))
+ showSide('record','知识归档',B('chat',icon('left')+' 对话','','text')+'<h3>标题</h3><input id="rtitle" value="'+esc(r.title)+'"><h3>浓缩要点</h3><textarea id="summary" rows="5">'+esc(r.summary)+'</textarea><select>'+topics.map((t,i)=>'<option value="'+i+'" '+(r.i===i?'selected':'')+'>'+esc(t.title)+'</option>').join('')+'</select><div class="buttons">'+B('saveRec',r.removed?'加入地图':'保存',j,'primary')+(r.removed?'':B('remove','收回节点',j))+'</div>'+B('collectReply','收集',j,'text')+B('clipAnswer',icon('plus')+' 加入笔记',j,'text')+'<h3>原始问答</h3><b>'+esc(r.q)+'</b><p>'+esc(r.answer)+'</p>'+row('source','提问位置',r.page,'PDF '+r.page)+(r.i>=0?refRows(r.i,r):''))
 }
 Object.assign(act,{
  dismissProbe:j=>{historyList[j].dismissed=true;persist();chat()},

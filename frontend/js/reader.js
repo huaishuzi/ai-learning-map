@@ -37,7 +37,7 @@ async function primerCover(doc){
  document.querySelectorAll('.cover img[data-primer]').forEach(el=>el.src=cover)
 }
 function pdfView(){
- return '<section id="reader"><div class="readbar">'+I('toc','sidebar','教材目录')+I('fullsearch','search','搜索全书')+I('return','back','返回上一处')+'<div class="pagebar">'+I('prev','left','上一页')+'<input id="page" type="number" aria-label="PDF 页码" min="1" max="'+pageCount+'" value="'+pageNum+'"><small>/ '+pageCount+'</small>'+I('next','right','下一页')+'</div>'+I('smaller','minus','缩小页面')+I('larger','plus','放大页面')+I('mark','star','添加或移除书签',state.bookmarks.includes(pageNum)?'marked':'')+I('browse','eye',browse?'退出浏览模式（恢复文字选中）':'浏览模式（只翻页，不选中文字）',browse?'marked':'')+'</div><button class="wake" data-a="wake" aria-label="显示阅读工具">'+icon('up')+'</button><div id="viewport"><div id="paper"></div></div></section>'
+ return '<section id="reader"><div class="readbar">'+I('toc','sidebar','教材目录')+I('fullsearch','search','搜索全书')+I('return','back','返回上一处')+B('crop',icon('crop')+'<span>框选</span>','','cropBtn')+'<div class="pagebar">'+I('prev','left','上一页')+'<input id="page" type="number" aria-label="PDF 页码" min="1" max="'+pageCount+'" value="'+pageNum+'"><small>/ '+pageCount+'</small>'+I('next','right','下一页')+'</div>'+I('smaller','minus','缩小页面')+I('larger','plus','放大页面')+I('mark','star','添加或移除书签',state.bookmarks.includes(pageNum)?'marked':'')+I('browse','eye',browse?'退出浏览模式（恢复文字选中）':'浏览模式（只翻页，不选中文字）',browse?'marked':'')+'</div><button class="wake" data-a="wake" aria-label="显示阅读工具">'+icon('up')+'</button><div id="viewport"><div id="paper"></div></div></section>'
 }
 async function paintPDF(){
  const paper=$('#paper'),vp=$('#viewport')
@@ -58,7 +58,11 @@ async function paintPDF(){
   if(id!==renderId||!paper.isConnected)return
   const cssW=Math.round(viewport.width),cssH=Math.round(viewport.height)
   paper.style.cssText='width:'+cssW+'px;height:'+cssH+'px;--scale-factor:'+scale
+  const resumeCrop=collection.active()
+  if(resumeCrop)collection.stop()
+  canvas.dataset.page=pageNum
   paper.replaceChildren(canvas,layer)
+  if(resumeCrop)collection.actions.crop()
   const top=Math.round(scrollYratio*paper.offsetHeight)
   if(Math.abs(vp.scrollTop-top)>1)vp.scrollTop=top
   await new PDF.TextLayer({textContentSource:page.streamTextContent(),container:layer,viewport}).render()
@@ -103,18 +107,19 @@ function bindPDF(){
  $('#page').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
  $('#page').onchange=e=>movePage(+e.target.value)
  vp.onpointerup=()=>setTimeout(()=>{
-  if(browse)return
+  if(browse||collection.active())return
   const s=getSelection(),txt=s.toString().trim()
   if(!txt||!s.rangeCount||!vp.contains(s.anchorNode))return
   noteSelection=txt
   selectedText=txt.slice(0,1200)
   selectionIds=Array.from(vp.querySelectorAll('.textLayer span')).flatMap((el,i)=>s.getRangeAt(0).intersectsNode(el)?[i]:[])
   const box=s.getRangeAt(0).getBoundingClientRect(),f=$('#float')
-  f.innerHTML=B('stuck',icon('spark')+' 看不懂这里')+B('clipBook','加入笔记')+B('explain','提问')+B('highlight','高亮')+B('findmap','知识关联')+B('note','随手记')
+  f.innerHTML=B('stuck',icon('spark')+' 看不懂这里')+B('collectText','收集')+B('refineText','AI 整理')+B('studyText','收题')+B('clipBook','加入笔记')+B('explain','提问')+B('highlight','高亮')+B('findmap','知识关联')+B('note','随手记')
   f.hidden=false;f.style.left=Math.max(6,Math.min(innerWidth-f.offsetWidth-8,box.left))+'px';f.style.top=Math.max(65,box.top-51)+'px'
  },0)
 }
 function movePage(n,remember=true,ratio=0,dir=0){
+ collection.stop()
  if(!Number.isInteger(n)||n<1||n>pageCount){if($('#page'))$('#page').value=pageNum;return}
  rememberReading(pageNum)
  if(remember&&pageNum!==n)backPages.push({pageNum,scrollYratio,focusId})
@@ -195,15 +200,16 @@ function bindTurn(){
  vp.dataset.turnBound='1'
  let down=null
  vp.addEventListener('pointerdown',e=>{
-  if(e.button!==0||turning)return
+  if(e.button!==0||turning||collection.active())return
   down={x:e.clientX,y:e.clientY,t:performance.now()}
  },true)
  vp.addEventListener('pointerup',e=>{
-  if(!down)return
+  if(!down||collection.active())return
   const dx=e.clientX-down.x,dy=e.clientY-down.y,dt=performance.now()-down.t
   down=null
   if(turning)return
-  // 1) 明显横向滑动 → 翻页（优先于文字选中，滑动手势不选字）
+  if(!browse&&!getSelection().isCollapsed)return
+  // 1) 没有选中文字时才把横向滑动解释为翻页。
   if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.2){
    if(!browse)getSelection()?.removeAllRanges()
    return pageTurn(dx<0?1:-1)

@@ -2,7 +2,7 @@
 const notebook=(()=>{
  const sheet=document.getElementById('notebook')
  const key=storagePrefix(bookId)+'notebook.v1'
- const kinds={question:'最初的问题',answer:'我的作答',diagnosis:'诊断',correction:'更正',hint:'讲解',source:'阅读路径',check:'理解验证',quote:'原书摘录',highlight:'高亮',memo:'随手记',chat:'问答',topic:'知识点'}
+ const kinds={region:'原书框选',exercise:'练习',refined:'整理摘录',question:'最初的问题',answer:'我的作答',diagnosis:'诊断',correction:'更正',hint:'讲解',source:'阅读路径',check:'理解验证',quote:'原书摘录',highlight:'高亮',memo:'随手记',chat:'问答',topic:'知识点'}
  const bookName=()=>volumes.find(v=>v.id===bookId)?.title||activeBook.meta.book
  const date=at=>at?new Date(at).toLocaleDateString('zh-CN',{month:'short',day:'numeric'}):''
  function uniqueItems(items){
@@ -72,7 +72,7 @@ const notebook=(()=>{
     if(!r?.summary||!p.isConnected)return
     excerpt={...fromReply(r),id:uid(),text:s.toString().trim()}
     const box=s.getRangeAt(0).getBoundingClientRect(),f=$('#float')
-    f.innerHTML=B('clipPart',icon('plus')+' 加入笔记')
+    f.innerHTML=B('collectPart','收集')+B('refinePart','AI 整理')+B('clipPart',icon('plus')+' 加入笔记')
     f.hidden=false;f.style.left=Math.max(6,Math.min(innerWidth-f.offsetWidth-8,box.left))+'px'
     f.style.top=Math.max(12,box.top-50)+'px'
    },0)
@@ -94,7 +94,7 @@ const notebook=(()=>{
  }
  function materials(){
   return uniqueItems([
-   ...draft.items,
+   ...draft.items,...collection.items(),...practice.materials(),
    ...files.flatMap(n=>n.items.filter(m=>m.kind==='quote'||m.kind==='chat')),
    ...trails.flatMap(t=>t.materials.map(m=>({...m,trail:t.id}))),
    ...state.highlights.map(m=>fromReader(m,'highlight')),
@@ -178,7 +178,7 @@ const notebook=(()=>{
   }
   clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,5000)
  }
- function compose(id,trail,read=false,example=false){
+ function compose(id,trail,read=false,example=false,incoming=null){
   document.querySelector('.nbBack')?.remove()
   const existing=byId(id)
   draft=copy(existing||blank())
@@ -203,8 +203,10 @@ const notebook=(()=>{
    draft.items=sources.filter(m=>[228,225,83].includes(m.page)).map(withTopic)
    draft.example=sources.map(m=>m.id)
   }
+  if(incoming){draft.items=incoming.map(withTopic);draft.title=short(incoming[0].title,80)}
   base=materials()
   view={tab:draft.trail&&lookup(draft.trail)?'trail':draft.example?'example':'all',query:'',preview:read,read,dirty:false,mobile:false}
+  if(incoming){view.tab='inbox';view.dirty=true}
   $('#toast').hidden=true
   paint()
   show('nbLarge')
@@ -213,10 +215,11 @@ const notebook=(()=>{
  function collect(){
   const q=view.query.trim().toLowerCase()
   let items=base
+  if(view.tab==='inbox')items=uniqueItems([...draft.items,...collection.items()])
   if(view.tab==='example')items=draft.example.map(id=>base.find(m=>m.id===id)).filter(Boolean)
   if(view.tab==='trail')items=base.filter(m=>m.trail===draft.trail).sort((a,b)=>a.at-b.at)
-  return items.filter(m=>(!q||(m.title+m.text+pageLabel(m)).toLowerCase().includes(q))&&
-   (['trail','all','example'].includes(view.tab)||view.tab===m.kind||view.tab==='pages'&&['quote','highlight','topic'].includes(m.kind)))
+  return items.filter(m=>(!q||(m.title+m.text+(m.category||'')+pageLabel(m)).toLowerCase().includes(q))&&
+   (['inbox','trail','all','example'].includes(view.tab)||view.tab===m.kind||view.tab==='pages'&&['quote','highlight','topic','region'].includes(m.kind)))
  }
  const selected=id=>draft.items.some(m=>m.id===id)
  function drawChoices(){
@@ -224,7 +227,7 @@ const notebook=(()=>{
   $('[data-a=nbSelectAll]').textContent=ms.length&&ms.every(m=>selected(m.id))?'取消全选':'全选'
   $('[data-a=nbSelectAll]').disabled=!ms.length
   $('#nbPool').innerHTML=ms.map(m=>'<button type="button" role="checkbox" aria-checked="'+selected(m.id)+'" class="nbChoice" data-a="nbPick" data-id="'+esc(m.id)+'"><i>'+icon('check')+'</i>'+
-   '<span><small>'+esc(m.kind==='question'?'探索':kinds[m.kind]||'材料')+(linkable(m)?'　·　'+pageLabel(m):'')+'</small><b>'+esc(short(m.title,64))+'</b><span>'+esc(m.text)+'</span></span></button>').join('')||
+   '<span>'+collection.picture(m)+'<small>'+esc(m.kind==='question'?'探索':kinds[m.kind]||'材料')+(linkable(m)?'　·　'+pageLabel(m):'')+'</small><b>'+esc(short(m.title,64))+'</b><span>'+esc(m.text)+'</span></span></button>').join('')||
    '<p class="nbEmpty">'+(view.query?'没有符合的材料':'暂无材料。选中原书文字或回答，点击「加入笔记」。')+'</p>'
  }
  const tool=(a,k,label,id,disabled=false)=>'<button type="button" title="'+label+'" aria-label="'+label+'" data-a="'+a+'" data-id="'+esc(id)+'" '+(disabled?'disabled':'')+'>'+icon(k)+'</button>'
@@ -234,7 +237,9 @@ const notebook=(()=>{
   const source=linkable(m)?B('nbSource',pageLabel(m)+icon('right'),m.id,'nbLink'):''
   return h+'<section class="nbPiece"><div class="nbMeta">'+esc(m.kind==='question'?'探索':kinds[m.kind]||'材料')+
    (m.chat?B('nbChat','原问答'+icon('right'),m.id,'nbLink'):'')+source+control+'</div>'+
-   '<strong>'+esc(m.title)+'</strong><p>'+esc(m.text)+'</p></section>'
+   '<strong>'+esc(m.title)+'</strong>'+collection.picture(m)+'<p>'+esc(m.text)+'</p>'+
+   (m.original&&m.original!==m.text?'<details><summary>核对原始文字</summary><p>'+esc(m.original)+'</p></details>':'')+
+   (m.questionId?B('nbPractice','回到练习 '+icon('right'),m.questionId,'nbLink'):'')+'</section>'
  }
  function drawPaper(){
   const items=proposal?.items||draft.items
@@ -250,7 +255,7 @@ const notebook=(()=>{
 
  function paint(){
   const preview=view.preview||!!proposal
-  const filters=[...(draft.example?[['example','本节知识点']]:[]),...(lookup(draft.trail)?[['trail','本次探索']]:[]),['all','本书全部'],['pages','原书与知识点'],['chat','问答'],['memo','随手记'],['answer','作答'],['diagnosis','诊断'],['check','验证']]
+  const filters=[...(draft.example?[['example','本节知识点']]:[]),...(lookup(draft.trail)?[['trail','本次探索']]:[]),['inbox','收集箱'],['all','本书全部'],['pages','原书与知识点'],['chat','问答'],['memo','随手记'],['answer','作答'],['exercise','练习'],['diagnosis','诊断'],['check','验证']]
   const pool='<div class="nbLibrary"><div class="nbShelf"><select id="nbScope" aria-label="材料范围">'+filters.map(([k,v])=>
    '<option value="'+k+'" '+(view.tab===k?'selected':'')+'>'+v+'</option>').join('')+'</select>'+B('nbSelectAll','全选')+
    '</div><label class="nbSearch">'+icon('search')+'<input type="search" id="nbSearch" aria-label="搜索材料" placeholder="搜索材料或页码" value="'+esc(view.query)+'"></label><div id="nbPool"></div></div>'
@@ -318,7 +323,9 @@ const notebook=(()=>{
   if(draft.body.trim())lines.push('## 我的理解','',draft.body,'')
   draft.items.forEach((m,j)=>{
    if(m.group&&m.group!==draft.items[j-1]?.group)lines.push('## '+m.group,'')
+   if(m.imageId&&collection.image(m.imageId))lines.push('![原始框选]('+collection.image(m.imageId)+')','')
    lines.push('### '+m.title,'',kinds[m.kind]+'  '+pageLabel(m),'',m.text,'')
+   if(m.original&&m.original!==m.text)lines.push('原始文字','',m.original,'')
   })
   const url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/markdown;charset=utf-8'}))
   const a=document.createElement('a');a.href=url;a.download=short(name(draft),70).replace(/[\\/:*?"<>|\r\n]/g,'_')+'.md'
@@ -327,6 +334,7 @@ const notebook=(()=>{
  async function organizeAI(){
   if(request)return
   const items=draft.items.map(({id,title,text})=>({id,title:title.slice(0,120),text}))
+  if(items.some(m=>!m.text.trim()))return tip('原图需先在收集箱提炼成文字，或直接手动整理。')
   if(!items.length)return tip('请先选择材料')
   if(!auth)return tip('请先在 AI 对话中连接后端，手动整理仍可使用。')
   if(items.length>20||items.some(m=>m.text.length>2000))return tip('一次最多 20 条，每条不超过 2000 字。')
@@ -378,6 +386,10 @@ const notebook=(()=>{
   noteShelf:()=>{archiveTab='memo';go('archive')},
   composeTrail:id=>compose(files.find(n=>n.trail===id)?.id,lookup(id)),
   openNotebook:id=>compose(id,null,!byId(id)?.draft),
+  collectPart:()=>{if(excerpt)collection.add(excerpt)},
+  refinePart:()=>{if(excerpt)collection.process(excerpt,'note')},
+  collectReply:j=>collection.add(fromReply(historyList[j])),
+  nbPractice:id=>{if(view.dirty&&!saveDraft())return;dismiss();practice.open(id)},
   clipBook:()=>{if(selectedText)picker({...fromReader({id:uid(),page:pageNum,trail:trailOnPage(pageNum),text:noteSelection||selectedText,at:Date.now()},'quote'),ratio:scrollYratio})},
   clipAnswer:j=>picker(fromReply(historyList[j])),
   clipPart:()=>{if(excerpt)picker(excerpt)},
@@ -414,5 +426,5 @@ const notebook=(()=>{
   nbAccept:()=>{Object.assign(draft,proposal);proposal=null;dirty();paint()},
   nbReject:()=>{proposal=null;paint()}
  }
- return {init,actions,related,list,explorations,indices,search}
+ return {init,actions,related,list,explorations,indices,search,attachments:()=>files.flatMap(n=>[...n.items,...n.original?.items||[]]),compile:items=>compose(null,null,false,false,items)}
 })()

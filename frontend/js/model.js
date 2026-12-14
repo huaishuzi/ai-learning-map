@@ -28,7 +28,7 @@ function lesson(k){
 }
 let scope='personal',historyList,notes,mastered,auth=null,busy=false
 function localStorageSafe(key,value){
- try{if(value===undefined)return localStorage.getItem(storagePrefix(bookId)+key);localStorage.setItem(storagePrefix(bookId)+key,value)}catch{if(value!==undefined)alert('无法保存到本机，请检查浏览器存储权限。')}
+ try{if(value===undefined)return localStorage.getItem(storagePrefix(bookId)+key);localStorage.setItem(storagePrefix(bookId)+key,value);return true}catch{if(value!==undefined)alert('无法保存到本机，请检查浏览器存储权限。')}
 }
 function loadData(){
  const data=JSON.parse(localStorageSafe(scope)||'null')
