@@ -1,6 +1,6 @@
 const activeBook=window.studioLibrary.active
 const bookId=activeBook.meta.id,pageCount=activeBook.meta.pages
-const assetURL=id=>'/books/'+id+'/'
+const assetURL=(id,name)=>window.studioLibrary.assets?.[id]?.[name]||'/books/'+id+'/'+name
 const storagePrefix=id=>'learning.studio.v1.'+id+'.'
 const $=s=>document.querySelector(s),{topics,entries,areas}=activeBook
 const byNum=Object.fromEntries(entries.map(e=>[e.number,e]))

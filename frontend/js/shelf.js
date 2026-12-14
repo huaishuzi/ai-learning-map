@@ -50,6 +50,7 @@ function menu(anchor,html){
 window.addEventListener('resize',dismissMenu)
 $('#surface').addEventListener('scroll',dismissMenu)
 const shelfActions={
+ addBooks:()=>$('#packages').click(),
  view:()=>{state.list=!state.list;save();render()},
 
  volume:k=>openVolume(k,'read'),

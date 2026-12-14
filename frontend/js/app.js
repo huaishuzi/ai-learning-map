@@ -26,7 +26,7 @@ function syncSegs(from={}){
 function toast(s){$('#toast').hidden=false;$('#toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,2400)}
 function jacket(id=bookId){
  const title=volumes.find(v=>v.id===id).title
- const src=assetURL(id)+'cover.jpg'
+ const src=assetURL(id,'cover.jpg')
  return '<div class="cover"><img alt="'+esc(title)+'" src="'+src+'"></div>'
 }
 function sectionHead(title,right=''){return '<div class="bar"><h2>'+title+'</h2>'+right+'</div>'}
@@ -71,7 +71,8 @@ function render(){
  document.body.dataset.screen=screen
  const navScreen=screen==='paths'?'explore':screen==='split'?'map':screen==='reader'?'shelf':screen
  $('nav').innerHTML=Object.entries(links).map(([k,v])=>B(k,v,'',navScreen===k?'active':'')).join('')+I('search','search','搜索')
- $('#tools').innerHTML=screen==='shelf'?I('view',state.list?'grid':'list',state.list?'网格视图':'列表视图')+I('options','dots','书架选项'):I('chat','spark','AI 对话')+I('options','dots','更多操作')
+ const addBooks=window.studioLibrary.assets?I('addBooks','plus','添加书包'):''
+ $('#tools').innerHTML=screen==='shelf'?addBooks+I('view',state.list?'grid':'list',state.list?'网格视图':'列表视图')+I('options','dots','书架选项'):I('chat','spark','AI 对话')+I('options','dots','更多操作')
  dismissMenu()
  $('#float').hidden=true
  $('#surface').innerHTML=({home,shelf,paths,archive,explore:exploration,practice:practice.html}[screen]||work)()
@@ -180,8 +181,9 @@ notebook.init()
 pdfReady=openPDF().catch(()=>toast('可从书架选择本机 PDF'))
 const request=new URLSearchParams(location.search)
 const openMode=request.get('open')
-if(openMode)history.replaceState(null,'','?book='+bookId)
+if(openMode&&location.protocol!=='file:')history.replaceState(null,'','?book='+bookId)
 if(openMode==='shelf'||!request.has('book')&&!openMode){screen='shelf';render()}
+else if(openMode==='home'){screen='home';render()}
 else if(openMode==='practice'){screen='practice';render()}
 else if(openMode==='inbox'){archiveTab='inbox';screen='archive';render()}
 else if(openMode==='case'&&request.get('book')===bookId&&trailTarget()>=0)startTrail(trailTarget())

@@ -1,7 +1,7 @@
 let searchId=0, indexedPages
 async function ensurePages(){
  if(indexedPages)return indexedPages
- const response=await fetch(assetURL(bookId)+'pages.json')
+ const response=await fetch(assetURL(bookId,'pages.json'))
  if(!response.ok)return null
  const pages=await response.json()
  if(!Array.isArray(pages)||pages.length!==pageCount||!pages.every(p=>typeof p==='string'))return null

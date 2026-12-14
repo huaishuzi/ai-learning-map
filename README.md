@@ -78,6 +78,14 @@ python tools/preview/check_collection.py --url http://127.0.0.1:5215/
 
 ## 本地启动
 
+### 双击打开或用 VS Code 静态预览
+
+用新版 Edge 或 Chrome 打开 [frontend/index.html](frontend/index.html)。首次打开会尝试连接本机已有书库的预览服务（5221、5205、5215）。若没有服务，点「选择书包」，从 [exports](exports/) 多选 .lmap 文件。此后用书架右上角的「＋」继续添加。
+
+静态模式把书包保存在浏览器的 IndexedDB 中，与项目的本地书库分开。后续从同一地址打开会优先显示已选书包。双击文件或静态预览缺少 PDF.js 时使用浏览器自带的 PDF 阅读器。框选、划词和精确的阅读进度同步需要下方完整预览。VS Code 预览若限制脚本或存储，请用外部浏览器打开。
+
+### 完整预览
+
 安装 Python 3.11 或更高版本，以及带 npm 的 Node.js。以下命令在仓库根目录的 PowerShell 中执行。
 
 ```powershell

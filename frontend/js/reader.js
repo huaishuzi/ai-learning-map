@@ -8,9 +8,19 @@ async function loadDocument(file,url){
  const task=PDF.getDocument({...options,...(file?{data:await file.arrayBuffer()}:{url})})
  return task.promise
 }
+let nativePDF
 async function openPDF(file){
- const url=assetURL(bookId)+'book.pdf'
- const doc=await loadDocument(file,url)
+ const url=assetURL(bookId,'book.pdf')
+ let doc
+ try{
+  if(location.protocol==='file:')throw Error('PDF.js requires an HTTP origin')
+  doc=await loadDocument(file,url)
+ }catch(err){
+  if(!window.studioLibrary.assets||file)throw err
+  nativePDF=url
+  return
+ }
+ nativePDF=null
  if(doc.numPages!==pageCount)throw Error('请选择对应的 '+pageCount+' 页 PDF')
  pdf=doc
 }
@@ -24,6 +34,13 @@ async function paintPDF(){
  if(!pdf)paper.innerHTML='<p class="loading">正在打开原书…</p>'
  try{
   await pdfReady
+  if(id!==renderId||!paper.isConnected)return
+  if(nativePDF){
+   paper.closest('#reader').classList.add('nativePDF')
+   const src=nativePDF+'#page='+pageNum
+   paper.innerHTML='<a href="'+src+'" target="_blank" rel="noopener">在浏览器中打开原书 ↗</a><iframe title="原书" src="'+src+'"></iframe>'
+   return
+  }
   if(!pdf)throw Error()
   const page=await pdf.getPage(pageNum)
   if(id!==renderId||!paper.isConnected)return
