@@ -14,7 +14,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_MAX_TOKENS = 1600
 
 # Mock 模式关键词提示（用于无 Key 演示时“看起来合理”地命中节点）
 MOCK_KEYWORD_HINTS = [
@@ -54,26 +59,35 @@ def _client_kwargs():
     )
 
 
-def _mask(key: str) -> str:
-    """密钥脱敏，便于在错误信息里核对『是否用对了 Key』而不泄露明文。"""
-    if not key:
-        return "<empty>"
-    if len(key) <= 8:
-        return "***"
-    return f"{key[:4]}...{key[-4:]}(len={len(key)})"
+def _default_max_tokens() -> int:
+    """单次输出 token 上限：优先读取 settings.MAX_TOKENS，默认 1600。"""
+    try:
+        from app.config import settings
+
+        value = int(getattr(settings, "MAX_TOKENS", DEFAULT_MAX_TOKENS) or DEFAULT_MAX_TOKENS)
+        return value if value > 0 else DEFAULT_MAX_TOKENS
+    except Exception:  # noqa: BLE001
+        return DEFAULT_MAX_TOKENS
 
 
 def _format_error(exc: Exception, kwargs: dict) -> str:
-    """统一错误信息；401 时附上实际使用的 base_url / model / key 掩码，便于定位。"""
-    msg = f"调用大模型失败：{exc}"
-    if getattr(exc, "status_code", None) == 401:
-        msg += (
-            " | 401 诊断："
-            f"base_url={kwargs['base_url']}, "
-            f"model={kwargs['model']}, "
-            f"api_key={_mask(kwargs['api_key'])}"
-        )
-    return msg
+    """生成可返回给调用方的脱敏错误信息，同时在服务端日志记录非敏感诊断信息。
+
+    不拼接异常原文、base_url、model 明文或任何 API Key 片段：OpenAI 的异常文本
+    可能包含请求地址或鉴权信息，直接回传浏览器会造成密钥/内网地址泄漏。
+    """
+    status_code = getattr(exc, "status_code", None)
+    exc_type = type(exc).__name__
+    logger.warning(
+        "LLM request failed: type=%s status_code=%s model=%s base_url=%s",
+        exc_type,
+        status_code,
+        kwargs.get("model"),
+        kwargs.get("base_url"),
+    )
+    if status_code is not None:
+        return f"调用大模型失败（HTTP {status_code}，{exc_type}）"
+    return f"调用大模型失败（{exc_type}）"
 
 
 # ---------------- 路径 / 提示词 / 解析 ----------------
@@ -172,7 +186,7 @@ def strip_classification_block(text: str) -> str:
 
 
 # ---------------- 同步调用（非流式 /qa/ask） ----------------
-def call_model(question: str, candidate_text: str, passages_text: str = ""):
+def call_model(question: str, candidate_text: str, passages_text: str = "", max_tokens: int | None = None):
     """同步调用华为云 MaaS（OpenAI 兼容）。返回 (原始 content, 错误信息或 None)。"""
     try:
         from openai import OpenAI
@@ -188,10 +202,12 @@ def call_model(question: str, candidate_text: str, passages_text: str = ""):
             api_key=kwargs["api_key"],
             base_url=kwargs["base_url"],
             timeout=kwargs["timeout"],
+            max_retries=0,
         )
         resp = client.chat.completions.create(
             model=kwargs["model"],
             temperature=0.3,
+            max_tokens=max_tokens if max_tokens is not None else _default_max_tokens(),
             messages=[
                 {"role": "system", "content": build_prompt(candidate_text, passages_text)},
                 {"role": "user", "content": question},
@@ -203,7 +219,7 @@ def call_model(question: str, candidate_text: str, passages_text: str = ""):
 
 
 # ---------------- 异步流式调用（/qa/ask/stream） ----------------
-async def astream_model(question: str, candidate_text: str, passages_text: str = ""):
+async def astream_model(question: str, candidate_text: str, passages_text: str = "", max_tokens: int | None = None):
     """异步流式调用（AsyncOpenAI，stream=True），逐块 yield 文本片段。
 
     配置缺失/占位时抛 RuntimeError，由上层 SSE 生成器转成 error 事件。
@@ -221,12 +237,14 @@ async def astream_model(question: str, candidate_text: str, passages_text: str =
         api_key=kwargs["api_key"],
         base_url=kwargs["base_url"],
         timeout=kwargs["timeout"],
+        max_retries=0,
     )
     try:
         stream = await client.chat.completions.create(
             model=kwargs["model"],
             temperature=0.3,
             stream=True,
+            max_tokens=max_tokens if max_tokens is not None else _default_max_tokens(),
             messages=[
                 {"role": "system", "content": build_prompt(candidate_text, passages_text)},
                 {"role": "user", "content": question},

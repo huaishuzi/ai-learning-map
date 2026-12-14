@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.main import app
 from app.config import settings
+from app.services import llm
 
 PROJECT = Path(__file__).resolve().parents[2]
 WEB = PROJECT / "frontend"
@@ -20,6 +21,13 @@ if len(settings.SECRET_KEY) < 32 or settings.SECRET_KEY.startswith("dev-secret")
     raise RuntimeError("Set a private SECRET_KEY of at least 32 characters")
 if settings.DEBUG:
     raise RuntimeError("Set DEBUG=false in the cloud environment")
+if not settings.ALLOW_MOCK:
+    _, maas_error = llm._client_kwargs()
+    if maas_error:
+        raise RuntimeError(
+            f"Invalid MaaS configuration: {maas_error}. "
+            "Set ALLOW_MOCK=true only for offline demo without MaaS."
+        )
 
 # Separate the public demo from the operator's private library.
 books = Path(os.environ.get("DEMO_LIBRARY", PROJECT / ".demo-library")).resolve()

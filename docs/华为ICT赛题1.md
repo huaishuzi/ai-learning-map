@@ -45,9 +45,14 @@ DATABASE_URL=mysql+pymysql://<用户>:<编码后的密码>@<RDS内网地址>:330
 MAAS_BASE_URL=<华为云控制台中兼容OpenAI的基础地址，含版本路径>
 MAAS_MODEL=<已开通的模型名>
 MAAS_API_KEY=<服务端密钥>
+MAX_TOKENS=1600
+# 生产保持 false；仅离线演示且无 MaaS Key 时才设为 true
+ALLOW_MOCK=false
+# 可选：图片选区整理使用的视觉模型名
+# MAAS_VISION_MODEL=<视觉模型名>
 ```
 
-以下命令假设两次运行使用同一个外部 RDS。初始化前通过安全方式将 12 至 72 字节的临时密码放入当前终端的 DEMO_PASSWORD 环境变量。初始化只会新建缺失的 navigator 账号，重复运行不会改密码。
+生产推荐使用华为云 RDS for MySQL 8.0，数据库字符集使用 `utf8mb4`，并在 RDS 安全组中仅允许演示 ECS 的内网地址访问。初始化容器与运行容器必须使用**同一个 `DATABASE_URL`**（同一 RDS 库）。初始化前通过安全方式将 12 至 72 字节的临时密码放入当前终端的 `DEMO_PASSWORD` 环境变量；该密码只在初始化步骤提供，不写入部署文档、镜像或仓库文件。初始化只会新建缺失的 navigator 账号，重复运行不会改密码。
 
 ```sh
 docker build -t learning-navigator .
@@ -55,6 +60,16 @@ docker run --rm --env-file /secure/ict.env -e DEMO_PASSWORD learning-navigator p
 docker run --rm --env-file /secure/ict.env -p 127.0.0.1:8000:8000 learning-navigator
 ```
 
-同机反向代理通过 HTTPS 转发到 127.0.0.1:8000，设置访问控制、登录和推理频率限制、模型预算，代理超时至少 60 秒。检查 `/api/v1/health` 的 db 字段，再实际登录并尝试 AI 引导。健康检查无法证明模型可用。演示结束后撤销临时访问并清理计费资源。
+若暂时用 SQLite 代替 RDS，必须把目录持久化到 volume 并挂载到 `/opt/map/.demo-library`，初始化与运行两个容器挂载**同一个 volume**，并使用同一 `DATABASE_URL`（镜像默认 `sqlite:////opt/map/.demo-library/demo.db`）。SQLite 场景只运行单个 worker，不要追加 `--workers 2`，否则并发写入容易锁库。示例：
+
+```sh
+docker volume create learning-navigator-data
+docker run --rm --env-file /secure/ict.env -v learning-navigator-data:/opt/map/.demo-library -e DEMO_PASSWORD learning-navigator python -m app.contest
+docker run --rm --env-file /secure/ict.env -v learning-navigator-data:/opt/map/.demo-library -p 127.0.0.1:8000:8000 learning-navigator
+```
+
+`backend/app/contest.py` 启动时会校验 `SECRET_KEY`、`DEBUG=false` 以及 `MAAS_BASE_URL` / `MAAS_MODEL` / `MAAS_API_KEY`；配置缺失或仍是占位值会直接报错退出，不会静默进入 Mock。无 Key 的离线演示必须显式设置 `ALLOW_MOCK=true`（默认 `false`），上线环境禁止开启。`DEMO_PASSWORD` 只在初始化命令提供，见上。
+
+同域反向代理通过 HTTPS 转发到 `127.0.0.1:8000`，可参考 `deploy/nginx.conf.example`（包含 80→443 跳转、安全响应头、请求体上限、登录与推理接口限流和 429、SSE 关闭缓冲、静态资源缓存、gzip 排除 `text/event-stream`、`/api` 与 `/books` 的 Range 透传）。代理读/写超时至少 **180 秒**；`/api/v1/qa/ask/stream` 为 SSE 长连接，必须关闭代理缓冲。检查 `/api/v1/health`：数据库正常时返回 200 且 `db=ok`，数据库不可用时返回 503；`model` 为 `configured` / `unconfigured` 仅表示 MaaS 配置是否完整（不调用真实模型、不返回密钥）。再实际登录并尝试 AI 引导；健康检查无法证明模型可用。演示结束后撤销临时访问并清理计费资源。公开演示前请确认 `/docs`、`/openapi.json` 是否需要对公网开放；当前服务默认暴露，如不公开请在 Nginx 层限制或仅内网开放。
 
 本地测试可在安装前后端依赖后运行 `python backend/test_navigator.py` 和 `python -m unittest discover -s tools/importer`。前者使用临时 SQLite 和模拟模型，不能替代镜像构建、码道实践、云资源开通和线上验收。

@@ -10,11 +10,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.config import settings
 from app.database import Base, engine
 from app.routers import guide, auth, knowledge, notes, qa
+from app.services import llm
 
 
 @asynccontextmanager
@@ -44,8 +46,8 @@ app.add_middleware(
 
 
 @app.get(f"{settings.API_PREFIX}/health", tags=["health"])
-def health() -> dict:
-    """健康检查：探活 + 数据库连通性自检。"""
+def health():
+    """健康检查：探活 + 数据库连通性自检 + MaaS 配置状态（不调用真实模型）。"""
     db_status = "ok"
     try:
         with engine.connect() as conn:
@@ -53,11 +55,16 @@ def health() -> dict:
     except Exception:  # noqa: BLE001
         db_status = "fail"
 
-    return {
-        "status": "ok",
+    _, maas_error = llm._client_kwargs()
+    model_status = "configured" if maas_error is None else "unconfigured"
+    payload = {
+        "status": "ok" if db_status == "ok" else "degraded",
         "db": db_status,
-        "model": "unknown",  # 阶段二接入 MaaS 后可返回真实探活结果
+        "model": model_status,
     }
+    if db_status != "ok":
+        return JSONResponse(payload, status_code=503)
+    return payload
 
 
 # ---------- 挂载业务路由（统一前缀 /api/v1） ----------

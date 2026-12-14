@@ -1,0 +1,140 @@
+# ============================================================
+# AI 学习地图 · 同域 Nginx 反向代理示例（占位符请替换）
+#
+# 用法：复制到 /etc/nginx/conf.d/learning-map.conf 后重载 Nginx。
+# 本文件在 nginx 的 http {} 上下文中被 include，因此顶部
+# limit_req_zone / gzip 可直接声明在 http 级。
+#
+# 部署前置：
+#   1. 后端容器仅绑定 127.0.0.1:8000（见 docs/华为ICT赛题1.md）
+#   2. 将 <your-domain> 替换为实际域名
+#   3. 将证书与私钥路径替换为实际文件（证书可用华为云证书管理服务或 Let's Encrypt 签发）
+# ============================================================
+
+# 限流区域（按客户端 IP）：
+#   登录：每分钟 10 次，突发 5 次
+#   问答/推理：每分钟 60 次，突发 10 次（按模型预算再调小）
+limit_req_zone $binary_remote_addr zone=login_limit:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=qa_limit:10m rate=60r/m;
+limit_req_status 429;
+
+# gzip：不要包含 text/event-stream（SSE 必须逐条实时推送，压缩会引入缓冲）
+gzip on;
+gzip_vary on;
+gzip_min_length 1024;
+gzip_proxied any;
+gzip_comp_level 5;
+gzip_types text/plain text/css application/json application/javascript text/javascript image/svg+xml;
+
+# HTTP -> HTTPS 跳转
+server {
+    listen 80;
+    server_name <your-domain>;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    # nginx >= 1.25.1 可改为：listen 443 ssl; http2 on;
+    server_name <your-domain>;
+
+    # 替换为实际证书与私钥路径（切勿提交私钥）
+    ssl_certificate     /etc/nginx/certs/<your-domain>.crt;
+    ssl_certificate_key /etc/nginx/certs/<your-domain>.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+
+    # 不暴露 Nginx 版本号（也可移到 http 级全局生效）
+    server_tokens off;
+
+    # 请求体上限：/api/v1/qa/refine 的图片选区 base64 后约 2.7MB，留出余量
+    client_max_body_size 8m;
+
+    # 安全响应头（放在 server 级；location 内若使用 add_header 需重复这些头，避免丢失）
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    # 确认全站 HTTPS 稳定后再启用 HSTS：
+    # add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # 公共反代头（location 内若自定义 proxy_set_header，需重复以下所有头）
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+
+    # HTML 入口不缓存，每次都回源
+    location / {
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        proxy_pass http://127.0.0.1:8000;
+    }
+
+    # 静态资源：浏览器缓存 7 天（若文件名带 hash 可提高到 30d）
+    location /js/ {
+        expires 7d;
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location /css/ {
+        expires 7d;
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location /assets/ {
+        expires 7d;
+        proxy_pass http://127.0.0.1:8000;
+    }
+    location /node_modules/ {
+        expires 7d;
+        proxy_pass http://127.0.0.1:8000;
+    }
+
+    # 书包资源（封面 / PDF / 页数据）：缓存 7 天。
+    # Range 请求头默认由 Nginx 透传给后端，PDF 分片与断点续传可用；
+    # 不要在此 location 开启 proxy_cache，避免缓存分片造成异常。
+    location /books/ {
+        expires 7d;
+        proxy_pass http://127.0.0.1:8000;
+    }
+
+    # 普通 API：不启用代理缓存，默认透传 Range 请求头
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 60s;
+        proxy_send_timeout 60s;
+    }
+
+    # 登录接口：单独限流，防暴力尝试
+    location = /api/v1/auth/login {
+        limit_req zone=login_limit burst=5 nodelay;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
+    }
+
+    # 问答/推理接口（含 /api/v1/qa/ask/stream 的 SSE）：
+    # - limit_req 保护模型预算，超限返回 429
+    # - 代理读/写超时至少 180 秒，覆盖推理首 token 与长回答
+    # - 关闭代理缓冲与缓存，SSE 逐条实时下发
+    location /api/v1/qa/ {
+        limit_req zone=qa_limit burst=10 nodelay;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
+
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

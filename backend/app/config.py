@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     MAAS_API_KEY: str = ""
     MAAS_MODEL: str = "deepseek-r1"
     LLM_TIMEOUT: float = 90.0  # 秒；R1 为推理模型，首 token 可能较慢，给足余量
+    MAX_TOKENS: int = 1600  # 单次模型输出最大 token，用于限制调用成本
+    # 仅离线演示无 MaaS Key 时显式设为 true；生产必须保持 false（启动校验会拦截缺失配置）
+    ALLOW_MOCK: bool = False
 
     # ---------- JWT 认证 ----------
     # 生产务必用环境变量覆盖为随机长串，切勿使用默认值

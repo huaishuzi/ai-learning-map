@@ -1,10 +1,11 @@
 """Run directly in an isolated process with frontend dependencies installed."""
+import asyncio
 import json
 import os
 import secrets
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -84,7 +85,9 @@ def check(folder):
     os.environ.update(SECRET_KEY=secrets.token_hex(32), DEBUG="false", DEMO_PASSWORD=password,
                       DATABASE_URL="sqlite:///" + (folder / "test.db").as_posix(),
                       DEMO_LIBRARY=str(folder / "demo"), API_PREFIX="/api/v1",
-                      DEMO_PACKAGES=str(Path(__file__).resolve().parents[1] / "exports"))
+                      DEMO_PACKAGES=str(Path(__file__).resolve().parents[1] / "exports"),
+                      MAAS_BASE_URL="https://example.invalid/v1", MAAS_API_KEY="test-key",
+                      MAAS_MODEL="test-model", ALLOW_MOCK="false", MAX_TOKENS="1600")
     from app.contest import app, prepare, first, items
     from app.database import engine
 
@@ -95,6 +98,24 @@ def check(folder):
             assert len(items) == 4
             primer = next(key for key, meta in items.items() if "C Primer Plus" in meta["book"])
             assert items[primer]["pages"] == 746
+            health = client.get("/api/v1/health")
+            assert health.status_code == 200
+            health_body = health.json()
+            assert health_body["status"] == "ok" and health_body["db"] == "ok"
+            assert health_body["model"] == "configured"
+            with patch("app.services.llm._client_kwargs", return_value=(None, "no key")):
+                unconfigured = client.get("/api/v1/health")
+                assert unconfigured.status_code == 200
+                assert unconfigured.json()["model"] == "unconfigured"
+
+            class BrokenEngine:
+                def connect(self):
+                    raise RuntimeError("db down")
+
+            with patch("app.main.engine", BrokenEngine()):
+                broken = client.get("/api/v1/health")
+                assert broken.status_code == 503
+                assert broken.json()["db"] == "fail"
             assert client.get(f"/books/{primer}/book.pdf", headers={"Range": "bytes=0-3"}).content == b"%PDF"
             assert len(client.get(f"/books/{primer}/pages.json").json()) == 746
             assert client.get("/data/book.js").status_code == 404
@@ -170,6 +191,94 @@ def check(folder):
                 passages=[dict(page=228, text="积分上限函数求导定理。")],
             ))
             assert stream_res.status_code == 200 and "event: done" in stream_res.text and "228" in stream_res.text
+
+            # 5) Upstream 401 errors must not leak key fragments, base_url or raw exception text.
+            from sqlalchemy import select
+            from app.database import SessionLocal
+            from app.routers.qa import _load_subject_nodes, _stream_generator
+            from app.services import llm
+            import app.models as models
+
+            subject_id = subjects[0]["id"]
+
+            class Upstream401(Exception):
+                status_code = 401
+
+            upstream_error = Upstream401(
+                "UPSTREAM_TRACE_401 api_key=sk-secret-1234567890 base_url=https://secret.example/v1"
+            )
+            sensitive_values = (
+                "sk-secret", "secret.example", "UPSTREAM_TRACE_401", "test-key", "example.invalid"
+            )
+            safe_error = llm._format_error(
+                upstream_error,
+                dict(api_key="sk-secret-1234567890", base_url="https://secret.example/v1", model="secret-model"),
+            )
+            assert "401" in safe_error
+            for sensitive in sensitive_values + ("secret-model",):
+                assert sensitive not in safe_error
+
+            with patch("openai.OpenAI") as model:
+                model.return_value.chat.completions.create.side_effect = upstream_error
+                leaked = client.post(
+                    "/api/v1/qa/ask", json=dict(subject_id=subject_id, question="测试上游错误脱敏")
+                )
+                assert leaked.status_code == 502
+                assert leaked.json()["detail"] == "AI 服务暂不可用，请稍后重试"
+                for sensitive in sensitive_values:
+                    assert sensitive not in leaked.text
+
+            with patch("openai.AsyncOpenAI") as async_model:
+                async_model.return_value.chat.completions.create = AsyncMock(side_effect=upstream_error)
+                leaked_stream = client.post(
+                    "/api/v1/qa/ask/stream",
+                    json=dict(subject_id=subject_id, question="测试流式错误脱敏"),
+                )
+                assert leaked_stream.status_code == 200
+                assert "event: error" in leaked_stream.text
+                assert "AI 服务暂不可用，请稍后重试" in leaked_stream.text
+                for sensitive in sensitive_values:
+                    assert sensitive not in leaked_stream.text
+
+            # 6) Completed stream persists exactly once; cancelled stream persists partial answer once.
+            with SessionLocal() as db:
+                done_records = db.scalars(
+                    select(models.QARecord).where(
+                        models.QARecord.question == "为什么积分上限函数求导等于被积函数？"
+                    )
+                ).all()
+                assert len(done_records) == 1 and done_records[0].status == "completed"
+                _, by_id, candidates, uncategorized = _load_subject_nodes(db, subject_id)
+                user = db.scalar(select(models.User).where(models.User.username == "navigator"))
+                user_id = user.id
+            assert uncategorized is not None
+
+            async def run_cancelled_stream():
+                gen = _stream_generator(
+                    subject_id, "中断取消测试问题", True, by_id, candidates, uncategorized, user_id, []
+                )
+                first = await gen.__anext__()
+                assert "event: message" in first
+                try:
+                    await gen.athrow(asyncio.CancelledError())
+                except asyncio.CancelledError:
+                    pass
+                else:
+                    raise AssertionError("CancelledError 被吞掉")
+                await gen.aclose()
+
+            asyncio.run(run_cancelled_stream())
+            with SessionLocal() as db:
+                cancelled_records = db.scalars(
+                    select(models.QARecord).where(models.QARecord.question == "中断取消测试问题")
+                ).all()
+                assert len(cancelled_records) == 1
+                interrupted = cancelled_records[0]
+                assert interrupted.status == "interrupted"
+                assert interrupted.classification_status == "fallback_unclassified"
+                assert interrupted.node_id == uncategorized["id"]
+                assert interrupted.answer and interrupted.answer != ""
+                assert interrupted.model_name == "mock"
     finally:
         engine.dispose()
 
