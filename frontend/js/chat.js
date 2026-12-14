@@ -6,7 +6,7 @@ function chatContext(){
  $('#talk .primary').disabled=busy
 }
 function chat(){
- const msgs=historyList.map((r,j)=>j<chatStart?'':'<div class="user">'+esc(r.q)+'</div>'+(r.quote?'<blockquote>'+esc(r.quote.slice(0,120))+'</blockquote>':'')+'<div class="replyBody" data-reply="'+j+'">'+renderRich(r.answer)+'</div>'+
+ const msgs=historyList.map((r,j)=>j<chatStart?'':'<div class="user">'+esc(r.q)+'</div>'+(r.quote?'<blockquote>'+esc(r.quote.slice(0,120))+'</blockquote>':'')+'<div class="replyBody" data-reply="'+j+'">'+renderMarkdown(r.answer)+'</div>'+
  (r.summary&&typeof rag!=='undefined'?rag.citationPills(r.citations,r.ragPassages,'返回对话'):'')+
  (j===historyList.length-1&&!busy&&r.followup&&!r.dismissed?'<div class="basis"><small>想确认一下</small><p>'+renderRich(r.followup)+'</p><small>直接在下方回答，或'+B('dismissProbe','跳过追问',j,'text')+'</small></div>':'')+
  (j===historyList.length-1&&!busy?B('diagnoseChat',/不懂|不会|不明白|为什么|看不|怎么|卡住|不理解/.test(r.q)?'还卡在哪一步？一起找原因':'深入诊断',j,'aiGuide'):'')+
@@ -36,7 +36,7 @@ async function send(q){
   const result=await askQuestion(q,prev,context,{onDelta:partial=>{
    r.answer=partial
    const box=document.querySelector('[data-reply="'+idx+'"]')
-   if(box&&panel==='chat'){box.innerHTML=renderRich(partial);$('#content').scrollTop=$('#content').scrollHeight}
+   if(box&&panel==='chat'){box.innerHTML=renderMarkdown(partial);$('#content').scrollTop=$('#content').scrollHeight}
   }})
   Object.assign(r,{removed:false},result)
   if(r.summary&&r.i>=0){focusId=r.i;drawGraph();toast('已归档 · '+topicName(r.i))}
