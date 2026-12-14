@@ -1,1 +1,61 @@
-# ai-learning-map
+# Learning Map · 学习地图
+
+## 项目介绍
+
+Learning Map 是面向计算机科学初学者的阅读与学习工作台。读者可以在教材里选中一段不懂的内容，带着原文提问，再从回答回到相关章节，沿知识地图查看前置概念和后续主题。归档的问题会逐步形成个人地图。
+
+以《C Primer Plus》第 6 版为例，在 PDF 第 312 页读到数组传参时，可以问“为什么数组传入函数后 sizeof 变小了？”。在回答中打开“原书出处”查看相关章节，或打开“知识地图”回顾数组、指针与参数传递的关系。
+
+| 功能 | 当前支持 |
+| --- | --- |
+| 书架与阅读器 | 多书切换、阅读进度、目录跳转、全文检索、划词、高亮、笔记和书签 |
+| 学习路径与地图 | 内置教材有精编知识关系。新书默认按阅读顺序生成主题，精编后可补充前置关系 |
+| 问答与档案 | 内置教材有离线示例。自由问答需单独连接兼容的 AI 服务。个人记录按浏览器来源和书籍分别保存 |
+
+主分支包含 [前端](frontend/)、[业务后端](backend/) 和 [本地工具](tools/)。[exports](exports/) 提供三个书包，可拖到根目录的“导入新书.cmd”上架。《C Primer Plus》原书需自行提供。添加教材请看 [导书 README](tools/importer/README.md)。
+
+## 共享 AI 精编书籍
+
+组长用 Codex 精编后，双击 **导出书包.cmd** 选择一本已导入的书，将 exports 中的单个 .lmap 文件交给队员。队员把文件拖到 **导入新书.cmd**，刷新书架即可使用。接收端无需 Codex。书包含完整原书和全文，分享前请确认分发权限。详见[导出与接收步骤](tools/importer/README.md#把-ai-精编成果交给队友)。
+
+## 三人分工
+
+| 负责人 | 主要修改位置 | 具体任务与交付 |
+| --- | --- | --- |
+| 组长 | [tools/importer/](tools/importer/)、[tools/preview/](tools/preview/)、[.agents/skills/learning-map-import/](.agents/skills/learning-map-import/)、[frontend/data/](frontend/data/)、[docs/](docs/) | 维护书包格式和导书流程，核对章节、页码和知识关系，协调接口与验收。根目录的导入脚本和 README 由组长维护 |
+| 前端同学 | [frontend/](frontend/) 下的 index.html、[js/](frontend/js/)、[css/](frontend/css/)、[assets/](frontend/assets/) | 做界面、交互和接口调用。提交前走通开书、搜索、提问、地图、返回原书 |
+| 后端同学 | 在 [backend/](backend/) 修改服务代码，协作维护 [docs/接口约定.md](docs/接口约定.md) | 提供登录、学科列表和问答服务，确认字段、端口与允许访问的前端地址，提供可用的联调账号和测试数据 |
+
+### 前端任务速查
+
+| 要改的内容 | 从哪个文件入手 |
+| --- | --- |
+| 页面结构、导航、主页、路径、档案 | `frontend/index.html`、`frontend/js/app.js` |
+| 书架、阅读器、检索 | `frontend/js/shelf.js`、`reader.js`、`search.js` |
+| 地图布局、节点与连线 | `frontend/js/graph.js`。内置教材的前置关系也在该文件的 `prior` 中，修改时和组长核对 |
+| 对话界面、接口请求、学习记录 | `frontend/js/chat.js`、`model.js` |
+| 书籍数据和内置问答的出处 | `frontend/data/book.js`、`relations.js` |
+| 图标与玻璃效果 | `frontend/assets/glyphs.js`、`frontend/js/liquid.js` |
+| 基础布局、书架、透明材质、配色字体 | `frontend/css/` 中依次加载 style.css、glass.css、liquid.css、sky.css |
+
+[开发日志](docs/开发日志.md)记录实现细节，[更新日志](docs/更新日志.md)记录用户可见的变化。[archive](docs/archive/) 保存早期 3D 原型和历史资料。
+
+## 本地启动
+
+安装 Python 3.11 或更高版本，以及带 npm 的 Node.js。以下命令在仓库根目录的 PowerShell 中执行。
+
+```powershell
+npm.cmd --prefix frontend ci --omit=optional --ignore-scripts
+$env:STUDIO_PORT = '5215'
+python tools/preview/serve.py
+```
+
+打开 [本地书架](http://127.0.0.1:5215/)。首次安装或依赖锁文件变动时再执行第一行。保持运行窗口开启，按 Ctrl+C 停止。未设置 `STUDIO_PORT` 时默认使用 5205。切换端口后，浏览器会使用独立的学习记录。
+
+使用内置教材时，可在启动命令末尾传入对应的 746 页 PDF 路径。详见[导书说明](tools/importer/README.md#内置教材)。如果只测试自己的新书，可以直接导入并打开它。
+
+## 提交前检查
+
+1. 用一本已导入的书检索关键词，跳到命中页并添加书签。切换到另一本，确认书签各自独立。
+2. 用内置示例检查问答归档、分屏地图和原书跳转。联网联调按[接口约定](docs/接口约定.md)执行。
+3. 查看 `git status`，核对提交范围。不要提交个人书库、全文索引、密码或依赖目录。合并独立开发分支时，检查是否意外删除其他成员的文件。

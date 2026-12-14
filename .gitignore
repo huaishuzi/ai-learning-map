@@ -21,3 +21,18 @@ dev.db
 .idea/
 .vscode/
 .DS_Store
+
+# ===== 前端依赖（frontend 运行时依赖，用 npm ci 还原）=====
+node_modules/
+
+# ===== 教材 PDF（版权物，且体积大，不入库）=====
+*.pdf
+# 本地书库、原书及全文索引
+/.learning-books/
+/inbox/
+*.epub
+/.book-tools/
+
+# 书包包含原书和全文
+/exports/
+*.lmap
