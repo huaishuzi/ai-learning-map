@@ -125,6 +125,45 @@ def check(folder):
                     assert client.post("/api/v1/qa/diagnose", json=diagnosis).status_code == status
                 msg.content = "invalid"
                 assert client.post(url, json=req).status_code == 502
+
+                # 1) Page-level RAG whitelist citations pass when in retrieved passages, block when fabricated.
+                rag_req = dict(req, passages=[dict(page=225, text="连续函数在闭区间上可取到平均值。"), dict(page=83, text="介值定理保证取到中间值。")])
+                msg.content = json.dumps(dict(gap=0, reason="原因", explanation="解释", prompt="问题",
+                                              choices=["甲", "乙", "丙"], correct=1, citations=[225]))
+                ok_rag = client.post(url, json=rag_req)
+                assert ok_rag.status_code == 200 and ok_rag.json()["citations"] == [225]
+                msg.content = json.dumps(dict(gap=0, reason="原因", explanation="解释", prompt="问题",
+                                              choices=["甲", "乙", "丙"], correct=1, citations=[999]))
+                assert client.post(url, json=rag_req).status_code == 502
+
+                # 2) Punctuation/whitespace drift in verbatim evidence quote is tolerated on /diagnose.
+                drift_diag = dict(rag_req, turns=[dict(prompt="哪里不懂", reply="不知道 平均值，为什么能取到？")])
+                msg.content = json.dumps(dict(signal="gap", gap=0, evidence="不知道平均值为什么能取到", reason="解释", citations=[225]))
+                assert client.post("/api/v1/qa/diagnose", json=drift_diag).status_code == 200
+
+                # 3) 1-shot corrective retry recovers malformed first output.
+                valid_json = json.dumps(dict(gap=0, reason="原因", explanation="解释", prompt="问题",
+                                             choices=["甲", "乙", "丙"], correct=1, citations=[225]))
+                create = model.return_value.__enter__.return_value.chat.completions.create
+                create.side_effect = [
+                    type("R", (), {"choices": [type("C", (), {"message": type("M", (), {"content": "not json"})()})()]})(),
+                    type("R", (), {"choices": [type("C", (), {"message": type("M", (), {"content": valid_json})()})()]})(),
+                ]
+                recovered = client.post(url, json=rag_req)
+                assert recovered.status_code == 200 and recovered.json()["citations"] == [225]
+                create.side_effect = None
+
+            # 4) Telemetry metrics & demo streaming endpoint checks.
+            stats = client.get("/api/v1/qa/metrics")
+            assert stats.status_code == 200 and stats.json()["retry_recovered"] >= 1
+            subjects = client.get("/api/v1/subjects").json()
+            stream_res = client.post("/api/v1/qa/ask/stream", json=dict(
+                subject_id=subjects[0]["id"],
+                question="为什么积分上限函数求导等于被积函数？",
+                mock=True,
+                passages=[dict(page=228, text="积分上限函数求导定理。")],
+            ))
+            assert stream_res.status_code == 200 and "event: done" in stream_res.text and "228" in stream_res.text
     finally:
         engine.dispose()
 

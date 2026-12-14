@@ -1,4 +1,4 @@
-let noteSelection='',findTerm='',selectionIds=[],pdf,PDF,renderId=0,bookScale=1,resizer,cover='',pdfReady,backPages=[],selectedText='',scrollYratio=0,zoomTimer=0,browse=false
+let noteSelection='',findTerm='',selectionIds=[],pdf,PDF,renderId=0,bookScale=1,resizer,cover='',pdfReady,backPages=[],selectedText='',scrollYratio=0,zoomTimer=0,browse=false,peekOrigin=null
 try{cover=sessionStorage.getItem('primer-cover')||''}catch{}
 async function loadDocument(file,url){
 
@@ -103,7 +103,7 @@ function bindPDF(){
    if(!bar.matches(':hover')&&!bar.querySelector('input:focus,button:focus-visible')&&y>68)reader.classList.add('quiet')
    lastY=y
   }
- if(!$('#paper')?.offsetHeight)return;scrollYratio=vp.scrollTop/Math.max(1,$('#paper').offsetHeight);state.ratio=scrollYratio;$('#float').hidden=true}
+ if(!$('#paper')?.offsetHeight)return;scrollYratio=vp.scrollTop/Math.max(1,$('#paper').offsetHeight);if(!peekOrigin)state.ratio=scrollYratio;$('#float').hidden=true}
  $('#page').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
  $('#page').onchange=e=>movePage(+e.target.value)
  vp.onpointerup=()=>setTimeout(()=>{
@@ -114,17 +114,22 @@ function bindPDF(){
   selectedText=txt.slice(0,1200)
   selectionIds=Array.from(vp.querySelectorAll('.textLayer span')).flatMap((el,i)=>s.getRangeAt(0).intersectsNode(el)?[i]:[])
   const box=s.getRangeAt(0).getBoundingClientRect(),f=$('#float')
-  f.innerHTML=B('stuck',icon('spark')+' 看不懂这里')+B('collectText','收集')+B('refineText','AI 整理')+B('studyText','收题')+B('clipBook','加入笔记')+B('explain','提问')+B('highlight','高亮')+B('findmap','知识关联')+B('note','随手记')
+  f.innerHTML=B('stuck',icon('spark')+' 看不懂这里')+B('explain','提问')+B('collectText','收集')+B('studyText','收题')+B('highlight','高亮')
   f.hidden=false;f.style.left=Math.max(6,Math.min(innerWidth-f.offsetWidth-8,box.left))+'px';f.style.top=Math.max(65,box.top-51)+'px'
  },0)
 }
-function movePage(n,remember=true,ratio=0,dir=0){
+function movePage(n,remember=true,ratio=0,dir=0,opts={}){
  collection.stop()
  if(!Number.isInteger(n)||n<1||n>pageCount){if($('#page'))$('#page').value=pageNum;return}
- rememberReading(pageNum)
- if(remember&&pageNum!==n)backPages.push({pageNum,scrollYratio,focusId})
+ const peeking=!!opts.peek
+ if(!peeking){
+  peekOrigin=null
+  rememberReading(pageNum)
+  if(remember&&pageNum!==n)backPages.push({pageNum,scrollYratio,focusId})
+ }
  $('#reader')?.classList.remove('quiet')
- scrollYratio=ratio;pageNum=n;state.page=n;rememberReading(n);state.ratio=ratio;focusId=pageTopic(n);state.started=true;save()
+ scrollYratio=ratio;pageNum=n;focusId=pageTopic(n)
+ if(!peeking){state.page=n;rememberReading(n);state.ratio=ratio;state.started=true;save()}
  selectedText='';$('#float').hidden=true
  if(!$('#reader')){screen='reader';render()}
  else{
@@ -136,6 +141,27 @@ function movePage(n,remember=true,ratio=0,dir=0){
  }
  if(panel==='info')info()
  if(panel==='chat')chatContext()
+}
+function peekPage(n,label,onReturn,buttonId=''){
+ if(!Number.isInteger(+n)||+n<1||+n>pageCount)return
+ peekOrigin={page:state.page,ratio:state.ratio||0,focusId:pageTopic(state.page),onReturn}
+ closeSide()
+ movePage(+n,false,0,0,{peek:true})
+ document.querySelectorAll('#practiceReturn,.peekBack').forEach(el=>el.remove())
+ const back=document.createElement('button')
+ if(buttonId)back.id=buttonId
+ back.className='nbBack peekBack'
+ back.innerHTML=icon('left')+' '+esc(label||'返回')
+ back.onclick=()=>{
+  const origin=peekOrigin
+  peekOrigin=null
+  back.remove()
+  if(origin){
+   pageNum=origin.page;scrollYratio=origin.ratio;focusId=origin.focusId
+   origin.onReturn?.()
+  }
+ }
+ document.body.appendChild(back)
 }
 function restorePage(){
  const p=backPages.pop()

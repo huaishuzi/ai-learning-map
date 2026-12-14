@@ -237,7 +237,7 @@ const notebook=(()=>{
   const source=linkable(m)?B('nbSource',pageLabel(m)+icon('right'),m.id,'nbLink'):''
   return h+'<section class="nbPiece"><div class="nbMeta">'+esc(m.kind==='question'?'探索':kinds[m.kind]||'材料')+
    (m.chat?B('nbChat','原问答'+icon('right'),m.id,'nbLink'):'')+source+control+'</div>'+
-   '<strong>'+esc(m.title)+'</strong>'+collection.picture(m)+'<p>'+esc(m.text)+'</p>'+
+   '<strong>'+esc(m.title)+'</strong>'+collection.picture(m)+'<p>'+renderRich(m.text)+'</p>'+
    (m.original&&m.original!==m.text?'<details><summary>核对原始文字</summary><p>'+esc(m.original)+'</p></details>':'')+
    (m.questionId?B('nbPractice','回到练习 '+icon('right'),m.questionId,'nbLink'):'')+'</section>'
  }
@@ -358,18 +358,19 @@ const notebook=(()=>{
   const m=draft.items.find(x=>x.id===id)
   const r=historyList.findIndex(x=>x.id===m.chat)
   if(chatMode?r<0:!linkable(m))return tip('来源不可用，已保留摘录。')
-  const n=draft,prevView=view,prevBase=base,scroll=$('.nbPage').scrollTop
+  const n=draft,prevView=view,prevBase=base,scroll=$('.nbPage').scrollTop,savedPage=state.page,savedRatio=state.ratio||0
   request?.abort();request=null;proposal=null
   if(view.dirty&&!saveDraft())return
   dismiss()
   if(chatMode)record(r)
-  else {closeSide();movePage(m.page,true,m.ratio||0)}
+  else {closeSide();movePage(m.page,false,m.ratio||0,0,{peek:true})}
   const back=document.createElement('button')
   back.className='nbBack';back.innerHTML=icon('left')+' 返回笔记'
   document.querySelector('.nbBack')?.remove()
   document.body.appendChild(back)
   back.onclick=()=>{
    back.remove()
+   if(!chatMode){pageNum=savedPage;scrollYratio=savedRatio;focusId=pageTopic(savedPage);peekOrigin=null}
    draft=n;view=prevView;base=prevBase
    paint();show('nbLarge');fitTitle()
    $('.nbPage').scrollTop=scroll

@@ -46,7 +46,8 @@ function diagnosticPanel(s,d){
  }else if(d.result){
   const j=d.gap
   const target=j==null?null:detourTarget(s,j)
-  body=(d.notice?'<small>'+esc(d.notice)+'</small>':'')+'<h2>'+esc(d.result)+'</h2><p>'+esc(d.reason)+'</p>'+evidenceView(d)+
+  const diagRag=typeof rag!=='undefined'&&d.ragPassages?.length?rag.citationPills((d.citations||[]).map(p=>({page:p,snippet:d.ragPassages.find(x=>x.page===p)?.snippet||'',verified:true})),d.ragPassages,'返回诊断'):''
+  body=(d.notice?'<small>'+esc(d.notice)+'</small>':'')+'<h2>'+esc(d.result)+'</h2><p>'+renderRich(d.reason)+'</p>'+diagRag+evidenceView(d)+
    (target?B('acceptGap','回到「'+esc(target.title)+'」 · PDF '+target.page,j,'launch'):B('leaveDiagnosis',d.check?'换题验证':'看这一步的讲解',d.check?'verify':'hint','launch'))+
    B('editGap','判断不准，手动更正','','quietLink')+B('diagnose','重新判断','','quietLink')
  }else{
@@ -106,15 +107,21 @@ async function replyToProbe(reply,k){
   const context=j=>({index:j,title:topicName(j).slice(0,100),summary:learnText(j).slice(0,450)})
   const quiz=studyQuiz(s)
   try{
+   let retrieved={passages:[]}
+   if(typeof rag!=='undefined'){
+    try{retrieved=await rag.retrieve(t.question+' '+reply+' '+topicName(i),{topK:3,boostPages:[s.page,...possible(i).slice(0,4).map(sourcePage)]})}catch{}
+   }
    const response=await fetch(auth.base+'/qa/diagnose',{method:'POST',signal:AbortSignal.timeout(55000),
     headers:{Authorization:'Bearer '+auth.token,'Content-Type':'application/json'},
     body:JSON.stringify({question:t.question.slice(0,900),target:context(i),candidates:possible(i).map(context),
      turns:d.turns.map(({prompt,reply})=>({prompt,reply})),previous:s.answer===undefined?'':(quiz[0]+' → '+quiz[s.answer+1]).slice(0,300),
-     progress:[i,...possible(i)].map(j=>topicName(j)+' '+learningStatus(j)).join('，').slice(0,400)})})
+     progress:[i,...possible(i)].map(j=>topicName(j)+' '+learningStatus(j)).join('，').slice(0,400),
+     passages:retrieved.passages.map(p=>({page:p.page,text:p.text.slice(0,550)}))})})
    if(!response.ok)throw Error()
    const a=await response.json()
-   if(!reply.includes(a.evidence)||a.gap!=null&&!possible(i).includes(a.gap))throw Error()
-   d.cloud=true;turn.why=a.reason
+   const norm=v=>String(v||'').toLowerCase().replace(/[\s,，。．.！？!?:：；;、（）()[\]【】「」『』"'`’‘\-—_]+/g,'')
+   if(!(reply.includes(a.evidence)||norm(reply).includes(norm(a.evidence)))||a.gap!=null&&!possible(i).includes(a.gap))throw Error()
+   d.cloud=true;d.ragPassages=retrieved.passages;d.citations=a.citations||[];turn.why=a.reason
    if(d.turns.length<3&&(a.signal==='unclear'||d.turns.length===1&&k!==undefined)){
     d.prompt=a.followup||'能用自己的话解释这一步吗？哪一点还说不清？'
    }else if(a.signal==='gap')verdict(d,a.gap==null?'先理清当前推导':'建议回看「'+topicName(a.gap)+'」',a.reason,a.gap)

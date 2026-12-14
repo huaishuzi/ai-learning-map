@@ -95,29 +95,64 @@ def build_candidate_text(candidates: list, by_id: dict) -> str:
     return "\n".join(f"{n['id']} | {n['name']} | {find_path(n, by_id)}" for n in candidates)
 
 
-def build_prompt(candidate_text: str) -> str:
+def strip_think(text: str) -> str:
+    """剥离 DeepSeek-R1 等推理模型输出的 <think>...</think> 思考过程。"""
+    if not text:
+        return ""
+    if "</think>" in text:
+        text = text.split("</think>")[-1]
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    return cleaned.strip()
+
+
+def build_passages_text(passages: list[dict]) -> str:
+    """将客户端检索到的原书物理页片段拼装成可核验的参考文本。"""
+    lines = []
+    for p in passages or []:
+        page = p.get("page")
+        snippet = (p.get("text") or "").strip()
+        if page and snippet:
+            lines.append(f"[PDF 第 {page} 页] {snippet}")
+    return "\n\n".join(lines)
+
+
+def build_prompt(candidate_text: str, passages_text: str = "") -> str:
     """构造「先回答、后输出归类 JSON」的提示词。"""
+    rag_block = ""
+    cited_field = ""
+    extra_rule = ""
+    if passages_text:
+        rag_block = (
+            "\n原书物理页检索依据（所有页码均已校验，问答只可引用此处出现的物理页码）：\n"
+            f"{passages_text}\n"
+        )
+        cited_field = ', "cited_pages": [<来自上述依据的整数页码>]'
+        extra_rule = "若回答参考了上述原书片段，请在 cited_pages 中列出用到的整数页码，禁止编造未给出的页码。\n"
     return (
         "你是一名学习助手。请先用通俗易懂的中文简洁准确地回答学生的问题。\n"
         "回答结束后，再判断该问题最适合挂载到下面知识清单中的哪一个知识点。\n\n"
         "知识清单（格式：节点ID | 节点名称 | 层级路径）：\n"
-        f"{candidate_text}\n\n"
+        f"{candidate_text}\n"
+        f"{rag_block}\n"
         "最后严格输出一个 JSON 代码块（JSON 之后不要再有任何文字）：\n"
         "```json\n"
-        '{"node_id": <整数或 null>, "node_name": "<名称或空串>", "confidence": <0~1>, "reason": "<一句话理由>"}\n'
+        '{"node_id": <整数或 null>, "node_name": "<名称或空串>", "confidence": <0~1>, "reason": "<一句话理由>"'
+        f"{cited_field}}}\n"
         "```\n"
         "规则：node_id 只能从清单中选择，禁止编造；若确实无法匹配，node_id 返回 null。\n"
+        f"{extra_rule}"
     )
 
 
 def extract_json(text: str):
     """从模型输出中提取归类 JSON。优先 ```json``` 代码块，其次首个 {...}。解析失败返回 None。"""
-    if not text:
+    cleaned = strip_think(text)
+    if not cleaned:
         return None
-    match = re.search(r"```json\s*(\{.*?\})\s*```", text, re.DOTALL)
+    match = re.search(r"```json\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
     raw = match.group(1) if match else None
     if raw is None:
-        match = re.search(r"\{.*\}", text, re.DOTALL)
+        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
         raw = match.group(0) if match else None
     if raw is None:
         return None
@@ -128,15 +163,16 @@ def extract_json(text: str):
 
 
 def strip_classification_block(text: str) -> str:
-    """去掉回答末尾的 ```json ...``` 归类块，得到纯回答文本。"""
-    if not text:
+    """去掉思考标签与回答末尾的 ```json ...``` 归类块，得到纯回答文本。"""
+    cleaned = strip_think(text)
+    if not cleaned:
         return ""
-    cleaned = re.sub(r"```json\s*\{.*?\}\s*```", "", text, flags=re.DOTALL)
+    cleaned = re.sub(r"```json\s*\{.*?\}\s*```", "", cleaned, flags=re.DOTALL)
     return cleaned.strip()
 
 
 # ---------------- 同步调用（非流式 /qa/ask） ----------------
-def call_model(question: str, candidate_text: str):
+def call_model(question: str, candidate_text: str, passages_text: str = ""):
     """同步调用华为云 MaaS（OpenAI 兼容）。返回 (原始 content, 错误信息或 None)。"""
     try:
         from openai import OpenAI
@@ -157,7 +193,7 @@ def call_model(question: str, candidate_text: str):
             model=kwargs["model"],
             temperature=0.3,
             messages=[
-                {"role": "system", "content": build_prompt(candidate_text)},
+                {"role": "system", "content": build_prompt(candidate_text, passages_text)},
                 {"role": "user", "content": question},
             ],
         )
@@ -167,7 +203,7 @@ def call_model(question: str, candidate_text: str):
 
 
 # ---------------- 异步流式调用（/qa/ask/stream） ----------------
-async def astream_model(question: str, candidate_text: str):
+async def astream_model(question: str, candidate_text: str, passages_text: str = ""):
     """异步流式调用（AsyncOpenAI，stream=True），逐块 yield 文本片段。
 
     配置缺失/占位时抛 RuntimeError，由上层 SSE 生成器转成 error 事件。
@@ -192,7 +228,7 @@ async def astream_model(question: str, candidate_text: str):
             temperature=0.3,
             stream=True,
             messages=[
-                {"role": "system", "content": build_prompt(candidate_text)},
+                {"role": "system", "content": build_prompt(candidate_text, passages_text)},
                 {"role": "user", "content": question},
             ],
         )

@@ -1,14 +1,18 @@
 let searchId=0, indexedPages
+async function ensurePages(){
+ if(indexedPages)return indexedPages
+ const response=await fetch(isPrimer?'primer-pages.txt':assetURL(bookId)+'pages.json')
+ if(!response.ok)return null
+ const pages=isPrimer?(await response.text()).split(/.*PDF [0-9]+ \/ 746.*/).slice(1):await response.json()
+ if(!Array.isArray(pages)||pages.length!==pageCount||!pages.every(p=>typeof p==='string'))return null
+ indexedPages=pages.map(page=>page.replace(/\s+/g,' ').trim())
+ return indexedPages
+}
 async function searchIndex(key){
- if(!indexedPages){
-  const response=await fetch(isPrimer?'primer-pages.txt':assetURL(bookId)+'pages.json')
-  if(!response.ok)return null
-  const pages=isPrimer?(await response.text()).split(/.*PDF [0-9]+ \/ 746.*/).slice(1):await response.json()
-  if(!Array.isArray(pages)||pages.length!==pageCount||!pages.every(p=>typeof p==='string'))return null
-  indexedPages=pages.map(page=>page.replace(/\s+/g,' ').trim())
- }
+ const pages=await ensurePages()
+ if(!pages)return null
  const hits=[],term=key.toLowerCase()
- indexedPages.forEach((text,i)=>{
+ pages.forEach((text,i)=>{
   const pos=text.toLowerCase().indexOf(term)
   if(pos>=0)hits.push([i+1,text.slice(Math.max(0,pos-16),pos+52)])
  })

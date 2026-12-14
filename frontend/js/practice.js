@@ -54,8 +54,9 @@ const practice=(()=>{
   const done=bank.filter(latest).length,reviewCount=reviewSet(visible).length
   const resume=bank.find(q=>q.id===db.last)
   return '<div class="pcHead"><div><h1>练习</h1><small>'+esc(volumes.find(v=>v.id===bookId)?.title||'')+'　·　已练 '+done+' / '+bank.length+'</small></div>'+
-   B('inbox','收集箱')+(resume?B('pracOpen','继续练习 '+icon('arrow'),resume.id,'pcPrimary'):'')+'</div>'+
+   B('inbox','收集箱','','white')+(resume?B('pracOpen','继续练习 '+icon('arrow'),resume.id,'pcPrimary'):'')+'</div>'+
    (bank.length?'<div class="pcProgress"><span style="width:'+100*done/bank.length+'%"></span></div>': '')+
+   (typeof mastery!=='undefined'?mastery.practiceStrip():'')+
    '<div class="pcTabs">'+Object.entries(labels).map(([k,v])=>B('pracGroup',v+' <small>'+bank.filter(q=>matches(q,k)).length+'</small>',k,k===group?'pcOn':'')).join('')+'</div>'+
    '<div class="pcLine"><div class="pcFilters">'+Object.keys(filters).map(select).join('')+
    (Object.values(criteria).some(Boolean)?B('pracReset','重置'):'')+'</div>'+
@@ -69,7 +70,7 @@ const practice=(()=>{
  const objective=q=>Number.isInteger(q.correct)&&!!q.choices?.length
  const ref=(page,label='原书')=>Number.isInteger(page)&&page>0&&page<=pageCount?B('pracPage',icon('book')+label+' '+page,page):''
  const listTopics=q=>[...new Set([...(q.topics||[]),...(q.steps||[]).map(s=>s.i)])].filter(i=>topics[i])
- const stepLink=(s,j)=>'<div class="pcStep"><small>'+String(j+1).padStart(2,'0')+'</small><p>'+esc(s.text)+'</p>'+
+ const stepLink=(s,j)=>'<div class="pcStep"><small>'+String(j+1).padStart(2,'0')+'</small><p>'+renderRich(s.text)+'</p>'+
   '<button type="button" title="收集这一步" aria-label="收集第 '+(j+1)+' 步" data-a="pracClip" data-id="'+j+'">'+icon('plus')+'</button></div>'+
   '<div class="pcFlex">'+(topics[s.i]?B('topic',icon('network')+esc(topicName(s.i)),s.i):'')+ref(s.page)+'</div>'
  function review(q){
@@ -78,14 +79,17 @@ const practice=(()=>{
   const correct=answered&&q.correct===choice
   const caption=answered?(correct?'回答正确':'这次没有答对'):(choice!=null?'我的选择 '+String.fromCharCode(65+choice):'对照解析，给自己一次反馈')
   return '<section class="pcSolutions"><h2>'+caption+'</h2>'+
-   (objective(q)?'<p>参考答案　'+String.fromCharCode(65+q.correct)+'　'+esc(q.choices[q.correct])+'</p>':'')+
+   (objective(q)?'<p>参考答案　'+String.fromCharCode(65+q.correct)+'　'+renderRich(q.choices[q.correct])+'</p>':'')+
    ((q.steps||[]).map(stepLink).join('')||'<p>这道题暂无分步解析。可回看原书，自行核对。</p>')+
-   (q.alternative?'<details><summary>另一种解法</summary><p>'+esc(q.alternative)+'</p>'+B('pracClip',icon('plus')+' 收集另一种解法','alt')+'</details>':'')+
-   (listTopics(q).length?'<h3>卡在哪一步？可选一个知识点，标在我的地图上。</h3><div class="pcFlex">'+
+   (q.alternative?'<details><summary>另一种解法</summary><p>'+renderRich(q.alternative)+'</p>'+B('pracClip',icon('plus')+' 收集另一种解法','alt')+'</details>':'')+
+   (listTopics(q).length?(correct?'<details class="pcGapFold"><summary>仍有疑问？手动标记卡住的知识点</summary><div class="pcFlex">'+
     listTopics(q).map(i=>B('pracGap',(attempt.gap===i?'✓ ':'')+esc(topicName(i)),i,attempt.gap===i?'pcChosen':'')).join('')+
-    (attempt.gap!=null?B('topic',icon('network')+' 查看地图',attempt.gap):'')+'</div>':'')+
+    (attempt.gap!=null?B('topic',icon('network')+' 查看地图',attempt.gap):'')+'</div></details>':
+    '<h3>卡在哪一步？可选一个知识点，标在我的地图上。</h3><div class="pcFlex">'+
+    listTopics(q).map(i=>B('pracGap',(attempt.gap===i?'✓ ':'')+esc(topicName(i)),i,attempt.gap===i?'pcChosen':'')).join('')+
+    (attempt.gap!=null?B('topic',icon('network')+' 查看地图',attempt.gap):'')+'</div>'):'')+
    '<h3>自评与下次复习</h3><div class="pcRate">'+results.map((v,k)=>B('pracRate',v+' <small>'+when[k]+'</small>',k,k===grade?'pcSelected':'')).join('')+'</div>'+
-   (grade!=null?'<small role="status">已记录 · '+(when[grade]==='明天'?'明天':when[grade]+'后')+'复习</small>':'')+'</section>'
+   (grade!=null?'<small role="status">已记录 · '+(when[grade]==='明天'?'明天':when[grade].endsWith('后')?when[grade]:when[grade]+'后')+'复习</small>':'')+'</section>'
  }
  const number=()=>queue.indexOf(current)
  function exercise(q){
@@ -95,12 +99,12 @@ const practice=(()=>{
    btn(-1,'上一题')+btn(1,'下一题')+star(q)+'</div></div><div class="pcPaper">'+
    '<div class="pcLine"><small>'+esc([q.source,q.type,q.difficulty].filter(Boolean).join('　·　'))+'</small>'+(q.source==='我的收题'?B('editCard',icon('pencil')+' 编辑',q.id):B('pracClip',icon('plus')+' 收集题干','stem'))+'</div>'+
    '<h2>'+esc(q.title)+'</h2>'+(q.image?'<img src="'+esc(q.image)+'" alt="收集的原题">':'')+
-   '<p class="pcStem">'+esc(q.stem||'')+'</p>'+
-   (q.choices?.length?'<div class="pcChoice">'+q.choices.map((v,k)=>'<button data-a="pracChoice" data-id="'+k+'" aria-pressed="'+(k===attempt.choice)+'" '+(attempt.reveal?'disabled':'')+'><b>'+String.fromCharCode(65+k)+'</b>'+esc(v)+'</button>').join('')+'</div>':'')+
+   '<p class="pcStem">'+renderRich(q.stem||'')+'</p>'+
+   (q.choices?.length?'<div class="pcChoice">'+q.choices.map((v,k)=>'<button data-a="pracChoice" data-id="'+k+'" aria-pressed="'+(k===attempt.choice)+'" '+(attempt.reveal?'disabled':'')+'><b>'+String.fromCharCode(65+k)+'</b><span>'+renderRich(v)+'</span></button>').join('')+'</div>':'')+
    '<div class="pcLine pcTools"><div class="pcFlex">'+B('pracText','打字','',!pen?'pcOn':'')+B('pracPen',icon('pencil')+' 手写','',pen?'pcOn':'')+
    (pen?B('pracUndo','撤销'):'')+'</div><small id="pcStatus">'+(r.text||r.ink?.length?'已有草稿':'草稿自动保存')+'</small>'+B('pracClear','清空')+'</div>'+
    '<div class="pcDraft">'+(pen?'<canvas id="pcInk" aria-label="手写草稿"></canvas>':'<textarea id="pcText" placeholder="写下你的思路…" aria-label="答题草稿" maxlength="3500">'+esc(r.text||'')+'</textarea>')+'</div>'+
-   (attempt.hint?'<p class="pcBanner">'+esc(q.hint)+'</p>':'')+
+   (attempt.hint?'<p class="pcBanner">'+renderRich(q.hint)+'</p>':'')+
    '<div class="pcActions"><div class="pcFlex">'+(q.hint&&!attempt.hint&&!attempt.reveal?B('pracHint','提示'):'')+ref(q.page)+B('pracChat',icon('spark')+' AI 讨论')+'</div>'+
    (!attempt.reveal?B('pracReveal',attempt.choice==null?'查看解析':'核对答案','','pcPrimary'):B('pracSimilar','练同类题','','pcPrimary'))+'</div>'+
    (attempt.reveal?review(q)+'<div class="pcActions">'+B('pracRetry','重新练习')+
@@ -168,7 +172,10 @@ const practice=(()=>{
  }
  function visited(){
   load()
-  return [...new Set(bank.flatMap(q=>(infoFor(q).history||[]).map(a=>a.gap)).filter(i=>topics[i]))]
+  return [...new Set(bank.flatMap(q=>{
+   const hist=infoFor(q).history||[]
+   return hist.length?[...listTopics(q),...hist.map(a=>a.gap)]:[]
+  }).filter(i=>topics[i]))]
  }
  function forTopic(i){
   load()
@@ -224,11 +231,7 @@ const practice=(()=>{
   pracOpen:open,
   pracPage:p=>{
    const y=$('#surface').scrollTop
-   closeSide();movePage(+p)
-   const back=document.createElement('button')
-   back.id='practiceReturn';back.className='nbBack';back.innerHTML=icon('left')+' 返回练习'
-   back.onclick=()=>{go('practice');$('#surface').scrollTop=y}
-   document.body.appendChild(back)
+   peekPage(+p,'返回练习',()=>{go('practice');$('#surface').scrollTop=y},'practiceReturn')
   },
   pracMove:step=>enter(queue[number()+Number(step)]),
   pracRetry:()=>enter(current),

@@ -13,7 +13,8 @@ import app.models as models
 from app.config import settings
 from app.core.security import get_current_user
 from app.database import SessionLocal, get_db
-from app.schemas import AskRequest, AskResponse, ClassificationInfo
+from app.routers.guide import record_stat
+from app.schemas import AskRequest, AskResponse, CitationOut, ClassificationInfo
 from app.services import llm
 
 router = APIRouter(prefix="/qa", tags=["qa"])
@@ -91,17 +92,54 @@ def _mock_pieces(text: str, size: int = 2):
         yield text[i:i + size]
 
 
-async def _model_stream(question: str, candidate_text: str):
+def _resolve_citations(classification: dict, passages: list, use_mock: bool = False) -> list[dict]:
+    """核对模型引用页码，确保只返回处于检索白名单内的原书物理页依据。"""
+    if not passages:
+        return []
+    by_page = {p.page: p.text.strip() for p in passages if getattr(p, "page", None) and getattr(p, "text", "").strip()}
+    if not by_page:
+        return []
+    if use_mock:
+        return [
+            {"page": p.page, "snippet": p.text.strip()[:180], "verified": True}
+            for p in passages[:2]
+        ]
+
+    raw_pages = classification.get("cited_pages")
+    citations: list[dict] = []
+    seen: set[int] = set()
+    if isinstance(raw_pages, list):
+        for item in raw_pages:
+            if not isinstance(item, int) or isinstance(item, bool):
+                continue
+            if item not in by_page:
+                record_stat("ask", "hallucinated_page")
+                continue
+            if item not in seen:
+                seen.add(item)
+                citations.append({"page": item, "snippet": by_page[item][:180], "verified": True})
+    if not citations:
+        for p in passages[:2]:
+            if p.page not in seen:
+                seen.add(p.page)
+                citations.append({"page": p.page, "snippet": by_page[p.page][:180], "verified": False})
+    return citations
+
+
+async def _model_stream(question: str, candidate_text: str, passages_text: str = ""):
     """真实 MaaS 流式调用：统一委托 llm.astream_model。
 
     配置读取、strip/rstrip、占位校验、401 脱敏诊断都收敛在 llm 内，避免多处重复。
     """
-    async for delta in llm.astream_model(question, candidate_text):
+    async for delta in llm.astream_model(question, candidate_text, passages_text):
         yield delta
 
 
-async def _stream_generator(subject_id, question, use_mock, by_id, candidates, uncategorized, user_id):
+async def _stream_generator(
+    subject_id, question, use_mock, by_id, candidates, uncategorized, user_id, passages=None
+):
     """SSE 生成器：逐块推送 message，结束后落库并推送 done；异常推送 error。"""
+    passages = passages or []
     model_name = "mock" if use_mock else settings.MAAS_MODEL
     display_answer = ""
     classification: dict = {}
@@ -115,14 +153,27 @@ async def _stream_generator(subject_id, question, use_mock, by_id, candidates, u
                 await asyncio.sleep(0.03)
         else:
             candidate_text = llm.build_candidate_text(candidates, by_id)
+            passages_text = llm.build_passages_text([p.model_dump() for p in passages])
             raw_text = ""
             json_started = False
             emitted = 0
-            async for delta in _model_stream(question, candidate_text):
+            in_think = False
+            async for delta in _model_stream(question, candidate_text, passages_text):
                 raw_text += delta
                 if json_started:
                     continue
-                idx = raw_text.find("```")
+                if "<think>" in raw_text and "</think>" not in raw_text:
+                    in_think = True
+                    continue
+                if in_think:
+                    if "</think>" in raw_text:
+                        in_think = False
+                        emitted = raw_text.index("</think>") + len("</think>")
+                        while emitted < len(raw_text) and raw_text[emitted] in "\r\n ":
+                            emitted += 1
+                    else:
+                        continue
+                idx = raw_text.find("```", emitted)
                 if idx != -1:
                     seg = raw_text[emitted:idx]
                     if seg:
@@ -133,7 +184,7 @@ async def _stream_generator(subject_id, question, use_mock, by_id, candidates, u
                     if safe_len > emitted:
                         yield _sse("message", {"delta": raw_text[emitted:safe_len]})
                         emitted = safe_len
-            if not json_started:
+            if not json_started and not in_think:
                 seg = raw_text[emitted:]
                 if seg:
                     yield _sse("message", {"delta": seg})
@@ -141,6 +192,7 @@ async def _stream_generator(subject_id, question, use_mock, by_id, candidates, u
             classification = llm.extract_json(raw_text) or {}
 
         chosen, status = _resolve(classification.get("node_id"), by_id, uncategorized)
+        citations = _resolve_citations(classification, passages, use_mock=use_mock)
         confidence = classification.get("confidence")
         confidence_val = float(confidence) if isinstance(confidence, (int, float)) else None
         reason = classification.get("reason")
@@ -151,6 +203,7 @@ async def _stream_generator(subject_id, question, use_mock, by_id, candidates, u
             "node_name": classification.get("node_name"),
             "confidence": confidence_val,
             "reason": reason,
+            "cited_pages": [c["page"] for c in citations],
         }
 
         qa_id = await asyncio.to_thread(
@@ -165,6 +218,8 @@ async def _stream_generator(subject_id, question, use_mock, by_id, candidates, u
                 "node_id": node_id_val,
                 "node_name": node_name_val,
                 "classification_status": status,
+                "citations": citations,
+                "mock": use_mock,
             },
         )
     except Exception as exc:  # noqa: BLE001
@@ -190,7 +245,8 @@ def ask(
         model_name = "mock"
     else:
         candidate_text = llm.build_candidate_text(candidates, by_id)
-        content, error = llm.call_model(req.question, candidate_text)
+        passages_text = llm.build_passages_text([p.model_dump() for p in req.passages])
+        content, error = llm.call_model(req.question, candidate_text, passages_text)
         if error:
             raise HTTPException(status_code=502, detail=f"AI 服务暂不可用：{error}")
         answer = llm.strip_classification_block(content)
@@ -198,6 +254,7 @@ def ask(
         model_name = settings.MAAS_MODEL
 
     chosen, status = _resolve(classification.get("node_id"), by_id, uncategorized)
+    citations = _resolve_citations(classification, req.passages, use_mock=effective_mock)
     confidence = classification.get("confidence")
     confidence_val = float(confidence) if isinstance(confidence, (int, float)) else None
     reason = classification.get("reason")
@@ -206,6 +263,7 @@ def ask(
         "node_name": classification.get("node_name"),
         "confidence": confidence_val,
         "reason": reason,
+        "cited_pages": [c["page"] for c in citations],
     }
 
     record = models.QARecord(
@@ -237,6 +295,7 @@ def ask(
             reason=reason,
             status=status,
         ),
+        citations=[CitationOut(**c) for c in citations],
         mock=effective_mock,
         model_name=model_name,
     )
@@ -251,7 +310,7 @@ def ask_stream(
 ):
     """返回 text/event-stream：
     - event: message  data: {"delta": "..."}              逐块文字
-    - event: done     data: {"qa_id","node_id","node_name","classification_status"}
+    - event: done     data: {"qa_id","node_id","node_name","classification_status","citations","mock"}
     - event: error    data: {"message": "..."}
     """
     _, by_id, candidates, uncategorized = _load_subject_nodes(db, req.subject_id)
@@ -261,7 +320,7 @@ def ask_stream(
 
     generator = _stream_generator(
         req.subject_id, req.question, effective_mock, by_id, candidates, uncategorized,
-        current_user.id,
+        current_user.id, req.passages,
     )
     return StreamingResponse(
         generator,

@@ -9,9 +9,16 @@ const volumes=[...(window.studioLibrary?.publicDemo?[]:[{id:'primer',title:'C Pr
 function rememberReading(page){state.page=page}
 function bookmark(k){
  const v=volumes[k]
- let saved={}
- try{saved=v.id===bookId?state:JSON.parse(localStorage.getItem(storagePrefix(v.id)+'work')||'{}')}catch{}
- return {page:saved.started?saved.page:1,progress:saved.started?Math.max(1,Math.round(saved.page/v.last*100))+'%':'新书'}
+ let saved={},hasStudy=false
+ try{
+  saved=v.id===bookId?state:JSON.parse(localStorage.getItem(storagePrefix(v.id)+'work')||'{}')
+  if(!saved.started){
+   const pr=JSON.parse(localStorage.getItem(storagePrefix(v.id)+'practice.v1')||'{}')
+   const tr=JSON.parse(localStorage.getItem(storagePrefix(v.id)+'trails')||'[]')
+   hasStudy=!!(Object.keys(pr?.rows||{}).length||tr?.length)
+  }
+ }catch{}
+ return {page:saved.started?saved.page:1,progress:saved.started?Math.max(1,Math.round(saved.page/v.last*100))+'%':hasStudy?'学习中':'新书'}
 }
 function openVolume(k,mode){
  const v=volumes[k]
@@ -49,10 +56,34 @@ const shelfActions={
 
  volume:k=>openVolume(k,'read'),
  start:k=>openVolume(k,'start'),
- options:()=>menu($('[data-a=options]'),(screen==='shelf'?B('file',icon('plus')+'载入本书 PDF')+B('chat',icon('spark')+'AI 对话'):B('shelf',icon('book')+'返回书架'))+B('toc',icon('list')+'教材目录')+B('archive',icon('clock')+'学习档案')+B('noteShelf',icon('pencil')+'我的笔记')),
+ options:()=>menu($('[data-a=options]'),(screen==='shelf'?B('file',icon('plus')+'载入本书 PDF')+B('chat',icon('spark')+'AI 对话'):B('shelf',icon('book')+'返回书架'))+B('toc',icon('list')+'教材目录')+B('archive',icon('clock')+'学习档案')+B('noteShelf',icon('pencil')+'我的笔记')+B('exportBackup',icon('download')+'导出学习备份')+B('importBackup',icon('plus')+'导入学习备份')),
  more:k=>{
   const v=volumes[k]
   menu($('[data-a=more][data-id="'+k+'"]'),'<strong>'+esc(v.title)+'</strong><small>'+esc(v.label)+'　·　PDF '+v.first+' – '+v.last+'</small>'+B('volume',icon('book')+'打开阅读器',k)+B('start',icon('back')+'从头阅读',k)+B('volumeMap',icon('network')+'查看知识地图',k)+B('volumeToc',icon('list')+'教材目录',k))
  },
- volumeMap:k=>openVolume(k,'map'),volumeToc:k=>openVolume(k,'toc')
+ volumeMap:k=>openVolume(k,'map'),volumeToc:k=>openVolume(k,'toc'),
+ exportBackup:()=>{
+  const prefix=storagePrefix(bookId),dump={}
+  for(let k=0;k<localStorage.length;k++){
+   const key=localStorage.key(k)
+   if(key?.startsWith(prefix))dump[key.slice(prefix.length)]=localStorage.getItem(key)
+  }
+  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,bookId,exportedAt:Date.now(),data:dump},null,2)],{type:'application/json'}))
+  const a=document.createElement('a');a.href=url;a.download='learning-map-backup-'+bookId.slice(0,12)+'.json';a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),3000);toast('已导出本书学习记录备份')
+ },
+ importBackup:()=>{
+  const input=document.createElement('input');input.type='file';input.accept='.json,application/json'
+  input.onchange=async e=>{
+   const file=e.target.files?.[0];if(!file)return
+   try{
+    const parsed=JSON.parse(await file.text())
+    if(!parsed?.data||typeof parsed.data!=='object')throw Error()
+    const prefix=storagePrefix(parsed.bookId||bookId)
+    for(const [k,v] of Object.entries(parsed.data))if(typeof v==='string')localStorage.setItem(prefix+k,v)
+    toast('备份已恢复，正在刷新…');setTimeout(()=>location.reload(),600)
+   }catch{toast('备份文件格式无效')}
+  }
+  input.click()
+ }
 }

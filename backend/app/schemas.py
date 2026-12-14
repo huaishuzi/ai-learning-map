@@ -28,10 +28,27 @@ class Token(BaseModel):
 
 
 # ---------- 提问相关 ----------
+class PassageIn(BaseModel):
+    page: int = Field(..., ge=1, description="原书物理页码")
+    text: str = Field(..., min_length=1, max_length=800, description="检索到的原书文本片段")
+    score: float | None = Field(default=None, description="本地检索相关性得分")
+
+
+class CitationOut(BaseModel):
+    page: int = Field(..., ge=1, description="经校验的原书物理页码")
+    snippet: str = Field(..., description="对应的原书参考片段")
+    verified: bool = Field(True, description="是否经过模型引用与页码白名单双重确认")
+
+
 class AskRequest(BaseModel):
     subject_id: int = Field(..., description="学科 ID")
     question: str = Field(..., min_length=1, max_length=2000, description="学生的问题")
     mock: bool = Field(False, description="是否强制使用 Mock 归类（不调用真实大模型）")
+    passages: list[PassageIn] = Field(
+        default_factory=list,
+        max_length=5,
+        description="客户端检索到的原书物理页片段（可选）",
+    )
 
 
 class ClassificationInfo(BaseModel):
@@ -48,6 +65,7 @@ class AskResponse(BaseModel):
     question: str
     answer: str
     classification: ClassificationInfo
+    citations: list[CitationOut] = Field(default_factory=list, description="经白名单校验的原书物理页依据")
     mock: bool = Field(..., description="本次是否使用了 Mock 模式")
     model_name: str | None = None
 

@@ -183,11 +183,12 @@ function guide(){
   return B('detour','<span><strong>'+esc(target.title)+'</strong><small>'+esc(why(k))+'</small></span><em>p. '+target.page+'</em>',j,'detour'+(suggested===j?' suggested':''))
  }).join('')
  const bridge=s.focus==='attainment'&&studyLesson(s)?.page===225&&!s.retry&&prior[i].find(j=>topicName(j)==='介值与零点')
- const test=quiz?'<section class="quiz"><h3>'+(s.retry?'换个问题验证':'试着判断')+'</h3><p>'+esc(quiz[0])+'</p>'+
-  quiz.slice(1,4).map((v,k)=>'<button data-a="answerStep" data-id="'+k+'" '+(selected?'disabled':'')+' class="'+(selected&&k===quiz[4]?'rightAnswer':s.answer===k?'wrongAnswer':'')+'"><em>'+String.fromCharCode(65+k)+'</em>'+esc(v)+'</button>').join('')+'</section>':''
+ const test=quiz?'<section class="quiz"><h3>'+(s.retry?'换个问题验证':'试着判断')+'</h3><p>'+renderRich(quiz[0])+'</p>'+
+  quiz.slice(1,4).map((v,k)=>'<button data-a="answerStep" data-id="'+k+'" '+(selected?'disabled':'')+' class="'+(selected&&k===quiz[4]?'rightAnswer':s.answer===k?'wrongAnswer':'')+'"><em>'+String.fromCharCode(65+k)+'</em><span>'+renderRich(v)+'</span></button>').join('')+'</section>':''
  const explanation=studyHint(s)
- const done=t.done?'<div class="result"><small>本次探索结束 · '+t.visited.length+' 个主题</small><p>'+esc(explanation)+'</p>'+B('composeTrail','整理这次学习',t.id,'launch')+B('trailMap','查看我的地图 '+icon('arrow'),'','quietLink')+B('explore','回到探索')+'</div>':''
- const main=selected?'<div class="result"><strong>'+(correct?'回答正确':'这里值得再看一下')+'</strong><p>'+esc(explanation)+'</p>'+
+ const ragBlock=typeof rag!=='undefined'&&s.cloud?.ragPassages?.length?rag.citationPills((s.cloud.citations||[]).map(p=>({page:p,snippet:s.cloud.ragPassages.find(x=>x.page===p)?.snippet||'',verified:true})),s.cloud.ragPassages,'返回探索'):''
+ const done=t.done?'<div class="result"><small>本次探索结束 · '+t.visited.length+' 个主题</small><p>'+renderRich(explanation)+'</p>'+ragBlock+B('composeTrail','整理这次学习',t.id,'launch')+B('trailMap','查看我的地图 '+icon('arrow'),'','quietLink')+B('explore','回到探索')+'</div>':''
+ const main=selected?'<div class="result"><strong>'+(correct?'回答正确':'这里值得再看一下')+'</strong><p>'+renderRich(explanation)+'</p>'+ragBlock+
   (correct?B('finishStep',parent?esc(next):'完成本次探索','','launch'):
   (suggested!==undefined?B('detour','先补「'+esc(detourTarget(s,suggested).title)+'」',suggested,'launch'):'')+B('repeatStep','再试一次'))+'</div>':''
  showSide('guide','学习导航','<div class="mentor"><div class="crumbs">'+heading+'</div>'+
@@ -196,7 +197,7 @@ function guide(){
   (parent&&!studyLesson(s)?'<p>'+esc(parent.cloud?.gap===i?parent.cloud.reason:reasonFor(parent.i,prior[parent.i].indexOf(i)))+'</p>':'')+
   (s.dialog?.result?evidenceView(s.dialog):'')+
   (!parent&&t.diagnoses?.length?'<details class="basis"><summary>补学中的诊断记录</summary>'+t.diagnoses.map(r=>'<p>'+esc(topicName(r.i))+' · '+esc(r.dialog.result)+'</p>'+evidenceView(r.dialog)).join('')+'</details>':'')+
-  (done||((!quiz||s.reveal||parent&&!selected?'<p>'+esc(explanation)+'</p>':'')+
+  (done||((!quiz||s.reveal||parent&&!selected?'<p>'+renderRich(explanation)+'</p>'+ragBlock:'')+
   (bridge&&!selected?B('detour','回看介值定理 · PDF '+sourcePage(bridge),bridge,'launch'):'')+
   (!correct?B('diagnose',icon('spark')+' 帮我找出卡在哪一步','','aiGuide'):'')+
   (pendingStep===s?'<p role="status">正在分析所选问题…</p>':!s.cloud?B('cloudGuide',auth?'AI 出一道新题':'连接 AI','','quietLink'):'')+
@@ -228,14 +229,19 @@ async function cloudGuide(){
  pendingStep=s;delete s.notice;guide()
  const context=j=>({index:j,title:topicName(j).slice(0,100),summary:learnText(j).slice(0,450)})
  try{
+  let retrieved={passages:[]}
+  if(typeof rag!=='undefined'){
+   try{retrieved=await rag.retrieve(t.question+' '+topicName(i),{topK:3,boostPages:[s.page,...prior[i].slice(0,4).map(sourcePage)]})}catch{}
+  }
   const response=await fetch(auth.base+'/qa/guide',{method:'POST',headers:{Authorization:'Bearer '+auth.token,'Content-Type':'application/json'},
    body:JSON.stringify({question:t.question.slice(0,900),target:context(i),candidates:readingOrder?[]:prior[i].slice(0,8).map(context),
-    previous:s.answer===undefined?'':studyQuiz(s)?.[s.answer+1]?.slice(0,300)||''}),signal:AbortSignal.timeout(60000)})
+    previous:s.answer===undefined?'':studyQuiz(s)?.[s.answer+1]?.slice(0,300)||'',
+    passages:retrieved.passages.map(p=>({page:p.page,text:p.text.slice(0,550)}))}),signal:AbortSignal.timeout(60000)})
   if(!response.ok)throw Error()
   const result=await response.json()
   if(t!==activeTrail||s!==currentStep()||s.dialog&&!s.dialog.closed||t.done||s.answer!==answer||s.retry!==retry)return
   if(result.gap!==null&&!prior[i].includes(result.gap))throw Error()
-  s.cloud={...result,quiz:[result.prompt,...result.choices,result.correct,prior[i].indexOf(result.gap)]}
+  s.cloud={...result,ragPassages:retrieved.passages,quiz:[result.prompt,...result.choices,result.correct,prior[i].indexOf(result.gap)]}
   delete s.answer;s.reveal=false
  }catch{s.notice='AI 暂不可用，仍可通过教材引导继续。'}
  finally{
