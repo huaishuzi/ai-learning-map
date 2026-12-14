@@ -37,3 +37,6 @@ node_modules/
 # 书包包含原书和全文
 /exports/
 *.lmap
+# ===== 旧原型目录（已由 frontend/ 取代，勿再入库）=====
+/Learning-Map-Edition-2/
+/Learning-Map-Edition-2.zip
