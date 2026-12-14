@@ -6,8 +6,10 @@ COPY frontend/ ./
 
 FROM python:3.12-slim
 WORKDIR /opt/map
+# Use a configurable PyPI mirror so builds work when pypi.org is slow/unreachable.
+ARG PIP_INDEX_URL=https://repo.huaweicloud.com/repository/pypi/simple
 COPY backend/requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" -r requirements.txt
 COPY --from=ui /web frontend/
 COPY backend/app backend/app/
 COPY tools/importer/*.py tools/importer/
