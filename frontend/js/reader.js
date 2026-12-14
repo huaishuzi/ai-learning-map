@@ -1,4 +1,4 @@
-let findTerm='',selectionIds=[],pdf,PDF,renderId=0,bookScale=1,resizer,cover='',pdfReady,backPages=[],selectedText='',scrollYratio=0,zoomTimer=0,browse=false
+let noteSelection='',findTerm='',selectionIds=[],pdf,PDF,renderId=0,bookScale=1,resizer,cover='',pdfReady,backPages=[],selectedText='',scrollYratio=0,zoomTimer=0,browse=false
 try{cover=sessionStorage.getItem('primer-cover')||''}catch{}
 async function loadDocument(file,url){
 
@@ -106,10 +106,11 @@ function bindPDF(){
   if(browse)return
   const s=getSelection(),txt=s.toString().trim()
   if(!txt||!s.rangeCount||!vp.contains(s.anchorNode))return
+  noteSelection=txt
   selectedText=txt.slice(0,1200)
   selectionIds=Array.from(vp.querySelectorAll('.textLayer span')).flatMap((el,i)=>s.getRangeAt(0).intersectsNode(el)?[i]:[])
   const box=s.getRangeAt(0).getBoundingClientRect(),f=$('#float')
-  f.innerHTML=B('stuck',icon('spark')+' 看不懂这里')+B('explain','提问')+B('findmap','知识关联')+B('highlight','高亮')+B('note','笔记')
+  f.innerHTML=B('stuck',icon('spark')+' 看不懂这里')+B('clipBook','加入笔记')+B('explain','提问')+B('highlight','高亮')+B('findmap','知识关联')+B('note','随手记')
   f.hidden=false;f.style.left=Math.max(6,Math.min(innerWidth-f.offsetWidth-8,box.left))+'px';f.style.top=Math.max(65,box.top-51)+'px'
  },0)
 }

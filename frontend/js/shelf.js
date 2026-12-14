@@ -49,7 +49,7 @@ const shelfActions={
 
  volume:k=>openVolume(k,'read'),
  start:k=>openVolume(k,'start'),
- options:()=>menu($('[data-a=options]'),(screen==='shelf'?B('file',icon('plus')+'载入本书 PDF')+B('chat',icon('spark')+'AI 对话'):B('shelf',icon('book')+'返回书架'))+B('toc',icon('list')+'教材目录')+B('archive',icon('clock')+'学习档案')),
+ options:()=>menu($('[data-a=options]'),(screen==='shelf'?B('file',icon('plus')+'载入本书 PDF')+B('chat',icon('spark')+'AI 对话'):B('shelf',icon('book')+'返回书架'))+B('toc',icon('list')+'教材目录')+B('archive',icon('clock')+'学习档案')+B('noteShelf',icon('pencil')+'我的笔记')),
  more:k=>{
   const v=volumes[k]
   menu($('[data-a=more][data-id="'+k+'"]'),'<strong>'+esc(v.title)+'</strong><small>'+esc(v.label)+'　·　PDF '+v.first+' – '+v.last+'</small>'+B('volume',icon('book')+'打开阅读器',k)+B('start',icon('back')+'从头阅读',k)+B('volumeMap',icon('network')+'查看知识地图',k)+B('volumeToc',icon('list')+'教材目录',k))

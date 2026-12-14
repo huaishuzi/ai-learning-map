@@ -52,7 +52,7 @@ function drawGraph(reset=true,animate=true){
  const stamp=w+'x'+h+'|'+i+'|'+personal
  if(!reset&&plane.dataset.stamp===stamp)return
  plane.dataset.stamp=stamp
- const narrow=w<620&&h>395,coords=new Map(),edges=[],notes=[],active=unique([...trails.flatMap(t=>t.visited),...historyList.filter(r=>!r.removed&&topics[r.i]).map(r=>r.i)]).filter(j=>topics[j])
+ const narrow=w<620&&h>395,coords=new Map(),edges=[],notes=[],active=unique([...trails.flatMap(t=>t.visited),...notebook.indices(),...historyList.filter(r=>!r.removed&&topics[r.i]).map(r=>r.i)]).filter(j=>topics[j])
  if(personal){
   if(!active.length){plane.innerHTML='<div class="empty">'+icon('network')+'<h2>从一个问题开始</h2><p>探索过的知识与已归档的提问会出现在这里。</p>'+B('explore','开始探索','','primary')+'</div>';return}
   active.forEach((j,k)=>{

@@ -45,8 +45,9 @@ function diagnosticPanel(s,d){
   body='<h2>你想改为哪一步？</h2>'+buttons('correctGap',[...possible(i).map(topicName),'只看当前推导'])+B('cancelGap','取消','','quietLink')
  }else if(d.result){
   const j=d.gap
+  const target=j==null?null:detourTarget(s,j)
   body=(d.notice?'<small>'+esc(d.notice)+'</small>':'')+'<h2>'+esc(d.result)+'</h2><p>'+esc(d.reason)+'</p>'+evidenceView(d)+
-   (j!=null?B('acceptGap','回到「'+esc(topicName(j))+'」 · PDF '+sourcePage(j),j,'launch'):B('leaveDiagnosis',d.check?'换题验证':'看这一步的讲解',d.check?'verify':'hint','launch'))+
+   (target?B('acceptGap','回到「'+esc(target.title)+'」 · PDF '+target.page,j,'launch'):B('leaveDiagnosis',d.check?'换题验证':'看这一步的讲解',d.check?'verify':'hint','launch'))+
    B('editGap','判断不准，手动更正','','quietLink')+B('diagnose','重新判断','','quietLink')
  }else{
   const choices=d.probe?.[3]||(!d.turns.length?options.map(a=>a[0]):[])
@@ -78,14 +79,18 @@ function offlineReply(d,i,k,text){
  }
  const p=d.probe
  const correct=k===undefined?text.replace(/\s/g,'')===p[5]:k===p[4]
+ const mean=topicName(i)==='积分上限函数'&&p[0]===opts[0][0]
+ const attainment=p[0]===secondProbe[0]
+ d.turns.at(-1).status=k===undefined&&!correct?'待确认':correct?'答对':'答错'
  if(k===undefined&&!correct){
   verdict(d,'还需要确认','自由输入与参考答案没有完全匹配，暂不判断知识缺口。'+p[6])
- }else if(correct&&topicName(i)==='积分上限函数'&&p[0]===opts[0][0]){
+ }else if(correct&&mean){
   d.probe=secondProbe;d.prompt=secondProbe[2]
  }else if(correct){
   verdict(d,'这一步答对了',p[6]+' 回到原题，看看能否独立应用。',null,true)
  }else{
-  verdict(d,p===secondProbe?'再看看平均值为什么能取到':p[0]===probes['积分上限函数'][0][0]?'先弄清积分与平均高度的关系':'建议回看「'+topicName(prior[i][p[1]])+'」',p[6],prior[i][p[1]])
+  if(mean||attainment)d.route=mean?'mean':'attainment'
+  verdict(d,attainment?'再看看平均值为什么能取到':mean?'先弄清积分与平均高度的关系':'建议回看「'+topicName(prior[i][p[1]])+'」',p[6],prior[i][p[1]])
  }
 }
 async function replyToProbe(reply,k){
@@ -93,10 +98,13 @@ async function replyToProbe(reply,k){
  if(analyzing===d||d.result)return
  const turn={prompt:d.prompt,reply}
  d.turns.push(turn)
+ const snapshot=captureMaterial(t,s,'answer','诊断问答 · 第 '+d.turns.length+' 轮',turn.prompt+'\n我的回答「'+reply+'」')
+ snapshot.attempt={prompt:turn.prompt,reply}
+ saveTrails()
  if(auth&&!d.local&&!d.probe){
   analyzing=d;guide()
   const context=j=>({index:j,title:topicName(j).slice(0,100),summary:learnText(j).slice(0,450)})
-  const quiz=s.cloud?.quiz||checkpoint(i,s.retry)
+  const quiz=studyQuiz(s)
   try{
    const response=await fetch(auth.base+'/qa/diagnose',{method:'POST',signal:AbortSignal.timeout(55000),
     headers:{Authorization:'Bearer '+auth.token,'Content-Type':'application/json'},
@@ -118,14 +126,19 @@ async function replyToProbe(reply,k){
   }finally{if(analyzing===d)analyzing=null}
  }else{d.local=true;offlineReply(d,i,k,reply)}
  if(s.dialog!==d||d.closed)return
+ if(turn.status){
+  snapshot.title+=' · '+turn.status
+  if(turn.status!=='待确认')snapshot.attempt.correct=turn.status==='答对'
+ }
+ if(d.result||turn.why)captureMaterial(t,s,'diagnosis',d.cloud?'AI 判断':'教材自查',[d.result,d.reason||turn.why].filter(Boolean).join('\n'))
  saveTrails()
  if(activeTrail===t&&currentStep()===s&&panel==='guide'&&!d.closed)guide()
 }
 function closeDiagnostic(mode){
  const s=currentStep(),d=s.dialog
  d.closed=true
- if(mode==='hint')s.reveal=true
- if(mode==='verify'){s.retry=true;delete s.cloud;delete s.answer}
+ if(mode==='hint')revealHint(s)
+ if(mode==='verify'){s.retry=true;s.reveal=false;delete s.cloud;delete s.answer}
  saveTrails();guide()
 }
 Object.assign(trailActions,{
@@ -141,6 +154,8 @@ Object.assign(trailActions,{
  correctGap:k=>{
   const s=currentStep(),d=s.dialog,j=possible(s.i)[k]
   d.editing=false;d.override=j==null?'当前推导':topicName(j)
+  delete d.route
+  captureMaterial(activeTrail,s,'correction','手动更正','我选择'+(j==null?'留在当前推导。':'回看「'+topicName(j)+'」 · PDF '+sourcePage(j)+'。'))
   verdict(d,'已按你的判断调整',j==null?'留在原文，先看看这一步的推理。':reasonFor(s.i,+k),j)
   saveTrails();guide()
  },

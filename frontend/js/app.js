@@ -50,8 +50,8 @@ function paths(){
 function archiveRows(n=Infinity){return historyList.map((r,j)=>r.summary?row('record',r.title,j,r.removed?'已收回':topicName(r.i)):'').filter(Boolean).reverse().slice(0,n).join('')}
 function archive(){
  const tabs={trails:'探索记录',qa:'问答归档',memo:'笔记',highlights:'高亮',bookmarks:'书签'}
- const list=archiveTab==='trails'?trailList():archiveTab==='qa'?archiveRows():state[archiveTab].map((m,j)=>archiveTab==='bookmarks'?row('page',chapterAt(m)?.title||'原书',m,'PDF '+m):row(archiveTab==='memo'?'memo':'page',m.text,archiveTab==='memo'?j:m.page,'PDF '+m.page)).join('')
- return '<div class="wrap">'+sectionHead('学习档案',B('note',icon('pencil')+' 新建笔记','','white'))+'<div class="tabs">'+Object.entries(tabs).map(([k,v])=>B('archiveTab',v,k,archiveTab===k?'on':'')).join('')+'</div>'+(list||'<div class="empty">'+icon('book')+'<p>还没有'+tabs[archiveTab]+'，从阅读和提问开始积累。</p>'+B('reader','打开阅读器','','primary')+'</div>')+'</div>'
+ const list=archiveTab==='memo'?notebook.list():archiveTab==='trails'?notebook.explorations():archiveTab==='qa'?archiveRows():state[archiveTab].map((m,j)=>archiveTab==='bookmarks'?row('page',chapterAt(m)?.title||'原书',m,'PDF '+m):'<div class="nbTrail">'+row('page',m.text,m.page,'PDF '+m.page)+B('clipHighlight',icon('plus')+' 加入笔记',j,'nbQuick')+'</div>').join('')
+ return '<div class="wrap">'+sectionHead('学习档案','<div class="buttons">'+(archiveTab==='memo'?B('note','随手记','','text'):'')+B('organize',icon('pencil')+' 整理笔记','','white')+'</div>')+'<div class="tabs">'+Object.entries(tabs).map(([k,v])=>B('archiveTab',v,k,archiveTab===k?'on':'')).join('')+'</div>'+(list||'<div class="empty">'+icon('book')+'<p>还没有'+tabs[archiveTab]+'，从阅读和提问开始积累。</p>'+B('reader','打开阅读器','','primary')+'</div>')+'</div>'
 }
 function work(){
  return '<div class="work"><div class="bar workbar">'+B('shelf',icon('left')+'<span>书架</span>','','booktitle')+'<small id="location">'+esc(locationName())+'</small><div class="switch">'+[['reader','book','阅读'],['split','split','分屏'],['map','network','地图']].map(([k,ic,l])=>B(k,icon(ic)+l,'',screen===k?'on':'')).join('')+'</div>'+'<div class="readerActions">'+(screen==='map'?'':B('stuck',icon('spark')+'<span>'+(activeTrail&&!activeTrail.done&&currentStep().page===pageNum?'继续探索':'看不懂')+'</span>','','studyHelp'))+I('note','pencil','写笔记')+I('chat','spark','AI 对话','mobileAI')+'</div>'+'</div><div class="views '+screen+'">'+(screen!=='map'?pdfView():'')+(screen!=='reader'?graphHTML():'')+'</div></div>'
@@ -105,17 +105,17 @@ function refRows(i,r){
 function info(){
  const i=focusId,k=library.findIndex(l=>l[0]===i)
  const list=ids=>ids.map(j=>row('jump',topicName(j),j,'第 '+topics[j].chapter+' 章')).join('')
- showSide('info','知识详情',(nodeStack.length?B('backNode',icon('left')+' 上一个知识点','','text'):'')+'<h2>'+esc(topicName(i))+'</h2><p>'+esc(k>=0?library[k][3]:topics[i].summary||topics[i].keywords)+'</p><div class="buttons">'+B('beginTrail','开始探索',i,'primary')+B('askTopic','提问')+B('master',mastered[i]?'✓ 已掌握':'标记掌握','','white')+'</div><h3>'+beforeLabel+'</h3>'+(prior[i].map((j,k)=>B('jump','<span><strong>'+esc(topicName(j))+'</strong><small>'+esc(reasonFor(i,k))+'</small></span>'+icon('right'),j,'detour')).join('')||'<small>可以从这里开始</small>')+'<h3>'+afterLabel+'</h3>'+(list(after(i))||'<small>本分支已到末端</small>')+'<h3>原书参考</h3>'+refRows(i)+'<h3>相关问答</h3>'+historyList.map((r,j)=>recordTopics(r).includes(i)&&r.summary?row('record',r.title,j):'').join(''))
+ showSide('info','知识详情',(nodeStack.length?B('backNode',icon('left')+' 上一个知识点','','text'):'')+'<h2>'+esc(topicName(i))+'</h2><p>'+esc(k>=0?library[k][3]:topics[i].summary||topics[i].keywords)+'</p><div class="buttons">'+B('beginTrail','开始探索',i,'primary')+B('askTopic','提问')+B('master',mastered[i]?'✓ 已掌握':'标记掌握','','white')+'</div>'+notebook.related(i)+'<h3>'+beforeLabel+'</h3>'+(prior[i].map((j,k)=>B('jump','<span><strong>'+esc(topicName(j))+'</strong><small>'+esc(reasonFor(i,k))+'</small></span>'+icon('right'),j,'detour')).join('')||'<small>可以从这里开始</small>')+'<h3>'+afterLabel+'</h3>'+(list(after(i))||'<small>本分支已到末端</small>')+'<h3>原书参考</h3>'+refRows(i)+'<h3>相关问答</h3>'+historyList.map((r,j)=>recordTopics(r).includes(i)&&r.summary?row('record',r.title,j):'').join(''))
 }
 function toc(){showSide('toc','教材目录',chapters.map(c=>'<details '+(chapterAt(pageNum)===c?'open':'')+'><summary>'+c.number+'　'+esc(c.title)+'</summary>'+row('page','章首',c.pdf_page,'PDF '+c.pdf_page)+entries.filter(e=>e.number.startsWith(c.number+'.')).map(e=>row('page',e.number+' '+e.title,e.pdf_page,'PDF '+e.pdf_page)).join('')+'</details>').join(''));$('#content details[open]')?.scrollIntoView({block:'start'})}
 function editMemo(j){
  const m=state.memo[j]||{text:selectedText,page:pageNum}
- showSide('note','阅读笔记',B('page','原书 · PDF '+m.page,m.page,'text')+'<textarea id="memo" rows="12" placeholder="记录你的理解…">'+esc(m.text)+'</textarea>'+B('saveMemo','保存笔记',j??'','primary'))
+ showSide('note','阅读笔记',B('page','原书 · PDF '+m.page,m.page,'text')+(j==null?B('organize','整理笔记','','text'):B('clipMemo','加入笔记',j,'text'))+'<textarea id="memo" rows="12" placeholder="记录你的理解…">'+esc(m.text)+'</textarea>'+B('saveMemo','保存笔记',j??'','primary'))
  $('#memo').focus()
 }
 function search(){
  const q=$('#q').value.trim().toLowerCase(),test=s=>s.toLowerCase().includes(q)
- $('#results').innerHTML=topics.map((t,i)=>test(t.title+t.keywords)?row('topic',t.title,i,'知识点'):'').join('')+entries.filter(e=>test(e.number+' '+e.title)).map(e=>row('page',e.number+' '+e.title,e.pdf_page,'PDF '+e.pdf_page)).join('')+state.memo.map((m,j)=>test(m.text)?row('memo',m.text,j,'笔记'):'').join('')+historyList.map((r,j)=>r.summary&&test(r.q+r.summary)?row('record',r.title,j,'问答'):'').join('')||'<p>暂无匹配结果</p>'
+ $('#results').innerHTML=topics.map((t,i)=>test(t.title+t.keywords)?row('topic',t.title,i,'知识点'):'').join('')+entries.filter(e=>test(e.number+' '+e.title)).map(e=>row('page',e.number+' '+e.title,e.pdf_page,'PDF '+e.pdf_page)).join('')+notebook.search(test)+state.memo.map((m,j)=>test(m.text)?row('memo',m.text,j,'笔记'):'').join('')+historyList.map((r,j)=>r.summary&&test(r.q+r.summary)?row('record',r.title,j,'问答'):'').join('')||'<p>暂无匹配结果</p>'
 }
 const act={
  ...Object.fromEntries([...Object.keys(links),'reader','split'].map(s=>[s,()=>go(s)])),
@@ -131,8 +131,8 @@ const act={
  in:()=>graphZoom(1.2),out:()=>graphZoom(.83),fit:()=>drawGraph(),
  master:()=>{mastered[focusId]=!mastered[focusId];persist();drawGraph();info()},
  archiveTab:id=>{archiveTab=id;render()},note:()=>editMemo(),memo:j=>editMemo(+j),
- saveMemo:j=>{const text=$('#memo').value.trim();if(!text)return; if(j==='')state.memo.unshift({text,page:pageNum});else state.memo[j].text=text;save();closeSide();selectedText='';if(screen==='archive')render();toast('笔记已保存')},
- highlight:()=>{state.highlights.unshift({text:selectedText,page:pageNum,ids:selectionIds});save();selectedText='';paintPDF();toast('高亮已收入学习档案')},
+ saveMemo:j=>{const text=$('#memo').value.trim();if(!text)return; if(j==='')state.memo.unshift({id:trailId(),trail:trailOnPage(pageNum),text,page:pageNum,at:Date.now()});else state.memo[j].text=text;save();closeSide();selectedText='';if(screen==='archive')render();toast('笔记已保存')},
+ highlight:()=>{state.highlights.unshift({id:trailId(),trail:trailOnPage(pageNum),at:Date.now(),text:selectedText,page:pageNum,ids:selectionIds});save();selectedText='';paintPDF();toast('高亮已收入学习档案')},
  findmap:()=>{const i=suggestTopic(selectedText);personal=false;go('split');focusId=i<0?pageTopic(pageNum):i;drawGraph();info()},
  search:()=>{$('#q').value='';search();$('dialog').showModal();$('#q').focus()}
 }
@@ -140,8 +140,9 @@ $('#q').oninput=search
 document.onclick=e=>{
  if(!e.target.closest('#pop, [data-a=options], [data-a=more]'))dismissMenu()
  const b=e.target.closest('[data-a]')
+ if(e.target.closest('#notebook'))return
  if(!b){if(e.target===$('dialog'))$('dialog').close();return}
- if(b.closest('dialog'))$('dialog').close()
+ if(b.closest('dialog')===$('dialog'))$('dialog').close()
  $('#float').hidden=true;act[b.dataset.a]?.(b.dataset.id)
 }
 document.ondblclick=e=>{
@@ -153,14 +154,15 @@ document.ondblclick=e=>{
  info()
 }
 document.onkeydown=e=>{
- if($('dialog').open||e.target.matches('textarea,input,select'))return
+ if($('#notebook').open||$('dialog').open||e.target.matches('textarea,input,select'))return
  if(e.key==='Escape'){$('#pop').hidden?closeSide():dismissMenu()}
  if(e.key==='/'){e.preventDefault();act.search()}
  if($('#reader')&&e.key==='ArrowRight')act.next()
  if($('#reader')&&e.key==='ArrowLeft')act.prev()
 }
 window.addEventListener('pagehide',save)
-Object.assign(act,shelfActions,trailActions)
+Object.assign(act,shelfActions,trailActions,notebook.actions)
+notebook.init()
 pdfReady=openPDF().catch(()=>toast('可从书架选择本机 PDF'))
 const request=new URLSearchParams(location.search)
 const openMode=request.get('open')
@@ -170,3 +172,4 @@ else if(request.get('book')===bookId&&['read','start','map','toc'].includes(open
  if(openMode==='toc'){screen='shelf';render()}
  openVolume(volumes.findIndex(v=>v.id===bookId),openMode)
 }else render()
+if(openMode==='notes')notebook.actions.notebookExample()

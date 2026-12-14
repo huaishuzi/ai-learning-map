@@ -42,7 +42,7 @@ template = (WEB / "index.html").read_text(encoding="utf8")
 @app.middleware("http")
 async def restrict_demo(request: Request, call_next):
     # No public sign-ups or configuration APIs on a metered demo.
-    allowed = {"/health", "/auth/login", "/subjects", "/qa/diagnose", "/qa/guide", "/qa/ask"}
+    allowed = {"/health", "/auth/login", "/subjects", "/qa/diagnose", "/qa/guide", "/qa/ask", "/qa/organize"}
     if request.url.path.startswith(settings.API_PREFIX) and request.url.path[len(settings.API_PREFIX):] not in allowed:
         return JSONResponse({"detail": "Unavailable on demo"}, status_code=404)
     return await call_next(request)
