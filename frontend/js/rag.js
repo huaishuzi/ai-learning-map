@@ -1,4 +1,4 @@
-// Client-side physical-page BM25 RAG retriever over pages.json / primer-pages.txt.
+// Client-side physical-page BM25 RAG retriever over pages.json.
 const rag=(()=>{
  const mathSymbols=new Set(['ξ','∫','∑','∏','∞','′','∂','∇','≤','≥','≠','≈','→'])
  let indexCache=null, indexBook=''

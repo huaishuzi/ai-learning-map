@@ -27,7 +27,8 @@ packages = Path(os.environ.get("DEMO_PACKAGES", PROJECT / "exports")).resolve()
 items = {}
 for name in ("大学数学-微积分-第四版上册-知识地图.lmap",
              "数据结构小讲-9a2e4bfe-ff326d08.lmap",
-             "网络从何开始-7911111c-31a6d9bf.lmap"):
+             "网络从何开始-7911111c-31a6d9bf.lmap",
+             "C-Primer-Plus-第6版中文版-知识地图.lmap"):
     path = packages / name
     if not path.is_file():
         continue
@@ -55,7 +56,7 @@ def index(book: str = ""):
     key = book if book in items else first
     data = json.loads((books / key / "book.json").read_text(encoding="utf8"))
     payload = json.dumps(dict(items=list(items.values()), active=data,
-                              api=settings.API_PREFIX, publicDemo=True)).replace("<", "\\u003c")
+                              api=settings.API_PREFIX)).replace("<", "\\u003c")
     return template.replace("<!--library-->", "<script>window.studioLibrary=" + payload + "</script>")
 
 

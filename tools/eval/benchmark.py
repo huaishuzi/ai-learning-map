@@ -418,7 +418,6 @@ def main():
     lines.extend([
         f"| **导出书包合计** | **{total_pages}** | **{total_entries}** | **{total_topics}** | **{total_edges}** | — |",
         "",
-        "（注：另有内置《C Primer Plus》第 6 版 746 页、66 个精编知识点、650 条目录及 15 条离线示例问答。）",
         "",
         "## 二、原书物理页级 BM25 RAG 检索指标",
         "",

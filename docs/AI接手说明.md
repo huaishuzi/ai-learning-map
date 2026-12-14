@@ -26,7 +26,7 @@ python tools/preview/serve.py
 
 - frontend/index.html 加载原生 JS。frontend/js/app.js 负责页面和事件，shelf.js 管切书，reader.js 用 PDF.js。按 S 框选公式，collection.js 保留图与页码，支持收集、提炼和收题。notebook.js 支持多选、草稿和 Markdown 导出。图片存 IndexedDB，其他个人记录主要在 localStorage，未云同步。
 - navigator.js、diagnosis.js 管探索和断点验证。graph.js 连接前置知识、题型和用户标记。practice.js 管草稿、错题和期末混练。frontend/data/question-bank.js 有微积分 8 类 30 道原创题，6 道含第二解。自收题手动自评。
-- backend/app/routers/guide.py 提供 /api/v1/qa 下的 diagnose、guide、refine、organize。单条识别用户确认后发送，批量分组只读文字。导书见 [导书说明](../tools/importer/README.md)。exports 有微积分、网络、数据结构三个 .lmap，内置 C Primer Plus 另需 PDF。书包不含个人记录。
+- backend/app/routers/guide.py 提供 /api/v1/qa 下的 diagnose、guide、refine、organize。单条识别用户确认后发送，批量分组只读文字。导书见 [导书说明](../tools/importer/README.md)。exports 有微积分、网络、数据结构和 C Primer Plus 四个 .lmap。教材统一导入，不需要单独传入 PDF。书包不含个人记录。
 
 ## 下一步建议
 

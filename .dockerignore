@@ -21,6 +21,7 @@ exports/**
 !exports/大学数学-微积分-第四版上册-知识地图.lmap
 !exports/数据结构小讲-9a2e4bfe-ff326d08.lmap
 !exports/网络从何开始-7911111c-31a6d9bf.lmap
+!exports/C-Primer-Plus-第6版中文版-知识地图.lmap
 **/__pycache__
 **/.env
 **/node_modules

@@ -2,7 +2,7 @@ Object.assign(icons,{back:'M9 5 3 11l6 6M3 11h11q7 0 7 7v1',arrow:'M4 12h16m-6-6
 const B=(a,t,id='',c='')=>'<button type="button" class="'+c+'" data-a="'+a+'" data-id="'+esc(id)+'">'+t+'</button>'
 const I=(a,k,title,c='')=>'<button class="'+c+'" data-a="'+a+'" title="'+title+'" aria-label="'+title+'">'+icon(k)+'</button>'
 const row=(a,s,id,hint='')=>B(a,'<span>'+esc(s)+'</span><small>'+esc(hint)+'</small>'+icon('right'),id,'row')
-const state=Object.assign({page:isPrimer?312:1,started:false,bookmarks:[],highlights:[],memo:[]},JSON.parse(localStorageSafe('work')||'{}'))
+const state=Object.assign({page:1,started:false,bookmarks:[],highlights:[],memo:[]},JSON.parse(localStorageSafe('work')||'{}'))
 scrollYratio=state.ratio||0
 let pageNum=state.page,focusId=pageTopic(pageNum),screen='explore',panel='',timer,archiveTab='memo',nodeStack=[],gClick=0
 const save=()=>localStorageSafe('work',JSON.stringify(state))
@@ -26,15 +26,15 @@ function syncSegs(from={}){
 function toast(s){$('#toast').hidden=false;$('#toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,2400)}
 function jacket(id=bookId){
  const title=volumes.find(v=>v.id===id).title
- const src=id==='primer'?cover:assetURL(id)+'cover.jpg'
- return '<div class="cover"><img alt="'+esc(title)+'" '+(id==='primer'?'data-primer ':'')+(src?'src="'+src+'"':'')+'></div>'
+ const src=assetURL(id)+'cover.jpg'
+ return '<div class="cover"><img alt="'+esc(title)+'" src="'+src+'"></div>'
 }
 function sectionHead(title,right=''){return '<div class="bar"><h2>'+title+'</h2>'+right+'</div>'}
 function home(){
  const i=pageTopic(pageNum),chapter=chapterAt(pageNum),entry=entryAt(pageNum)
- const suggestions=isPrimer?unique([sampleFor(i)??6,8,11,6]).slice(0,3):[]
+ const suggestions=suggestionsFor(i)
  return '<div class="wrap"><div class="bar intro"><h1>概览</h1>'+B('paths',icon('list')+' 全书路径','','white')+'</div>'+
- '<article class="hero">'+jacket()+'<div class="heroCopy"><div class="eyebrow">'+(state.started?'继续阅读':'推荐阅读')+'　 /　'+(isPrimer?'C 语言程序设计':esc(activeBook.meta.author))+'</div><h2>'+(isPrimer?'C Primer Plus':esc(activeBook.meta.book))+'</h2><p>'+esc(chapter?locationName():'封面与前言')+'</p><small>'+(entry&&chapter?'§ '+entry.number+'　'+esc(entry.title)+'　·　':'')+'PDF '+pageNum+' / '+pageCount+'</small><div class="buttons">'+B('reader',icon('book')+(state.started?'继续阅读':'打开阅读器'),'','primary')+B('split',icon('split')+' 分屏学习','','white')+'</div></div></article>'+
+ '<article class="hero">'+jacket()+'<div class="heroCopy"><div class="eyebrow">'+(state.started?'继续阅读':'推荐阅读')+'　 /　'+esc(activeBook.meta.author)+'</div><h2>'+esc(activeBook.meta.book)+'</h2><p>'+esc(chapter?locationName():'封面与前言')+'</p><small>'+(entry&&chapter?'§ '+entry.number+'　'+esc(entry.title)+'　·　':'')+'PDF '+pageNum+' / '+pageCount+'</small><div class="buttons">'+B('reader',icon('book')+(state.started?'继续阅读':'打开阅读器'),'','primary')+B('split',icon('split')+' 分屏学习','','white')+'</div></div></article>'+
  (trails.length?'<section class="trailSection"><h2>上次探索</h2>'+trailList(1)+'</section>':'')+
  '<div class="dashboard"><section class="card">'+sectionHead('知识脉络',B('map','展开地图 '+icon('arrow'),'','text'))+'<small>'+esc(topicName(i))+(readingOrder?' 的阅读顺序':' 的前置与后续知识')+'</small>'+mini(i)+'</section>'+
  '<div class="dashCol">'+(typeof mastery!=='undefined'?mastery.homeCard():'')+
@@ -43,7 +43,7 @@ function home(){
 }
 function chapterRows(){return chapters.map(c=>row('page',c.number+'　'+c.title,c.pdf_page,'PDF '+c.pdf_page)).join('')}
 function paths(){
- return '<div class="wrap path">'+sectionHead('学习路径',B('map',icon('network')+' 知识地图','','white'))+'<p>'+(isPrimer?'计算机科学　/　C 语言程序设计':esc(activeBook.meta.book))+'　·　按主题探索，也可以直接进入教材。</p>'+areas.map((a,k)=>{
+ return '<div class="wrap path">'+sectionHead('学习路径',B('map',icon('network')+' 知识地图','','white'))+'<p>'+esc(activeBook.meta.book)+'　·　按主题探索，也可以直接进入教材。</p>'+areas.map((a,k)=>{
  const items=topics.flatMap((t,i)=>t.area===a?[i]:[])
  return '<section class="stage"><em>0'+(k+1)+'</em><div>'+sectionHead(esc(a),B('page','进入教材 '+icon('arrow'),byNum[topics[items[0]].refs[0]].pdf_page,'text'))+'<p>'+items.filter(j=>mastered[j]).length+' / '+items.length+' 已掌握</p><div class="chips">'+items.map(j=>B('topic',(mastered[j]?'✓ ':'')+esc(topicName(j)),j,'chip')).join('')+'</div></div></section>'
  }).join('')+'</div>'
@@ -100,9 +100,9 @@ function topic(i){
  drawGraph();info()
 }
 function refRows(i,r){
- const word=isPrimer&&(i===30||r?.k===6)?'sizeof':r?.k===8?'strlen':topics[i]?.keywords.split(' ')[0]||''
+ const word=topics[i]?.keywords.split(' ')[0]||''
  return B('fullsearch',icon('search')+' 搜索全书原文',word,'text')+referenceList(i,r).map(n=>{
-  const e=byNum[n],p=isPrimer&&n==='10.4'&&(!r||r.k===6)?312:e.pdf_page
+  const e=byNum[n],p=n===topics[i]?.refs[0]?sourcePage(i):e.pdf_page
   return row('source','§ '+n+'　'+e.title,p,'PDF '+p)
  }).join('')
 }
@@ -181,7 +181,8 @@ pdfReady=openPDF().catch(()=>toast('可从书架选择本机 PDF'))
 const request=new URLSearchParams(location.search)
 const openMode=request.get('open')
 if(openMode)history.replaceState(null,'','?book='+bookId)
-if(openMode==='practice'){screen='practice';render()}
+if(openMode==='shelf'||!request.has('book')&&!openMode){screen='shelf';render()}
+else if(openMode==='practice'){screen='practice';render()}
 else if(openMode==='inbox'){archiveTab='inbox';screen='archive';render()}
 else if(openMode==='case'&&request.get('book')===bookId&&trailTarget()>=0)startTrail(trailTarget())
 else if(request.get('book')===bookId&&['read','start','map','toc'].includes(openMode)){

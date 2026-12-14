@@ -1,9 +1,9 @@
 let searchId=0, indexedPages
 async function ensurePages(){
  if(indexedPages)return indexedPages
- const response=await fetch(isPrimer?'primer-pages.txt':assetURL(bookId)+'pages.json')
+ const response=await fetch(assetURL(bookId)+'pages.json')
  if(!response.ok)return null
- const pages=isPrimer?(await response.text()).split(/.*PDF [0-9]+ \/ 746.*/).slice(1):await response.json()
+ const pages=await response.json()
  if(!Array.isArray(pages)||pages.length!==pageCount||!pages.every(p=>typeof p==='string'))return null
  indexedPages=pages.map(page=>page.replace(/\s+/g,' ').trim())
  return indexedPages

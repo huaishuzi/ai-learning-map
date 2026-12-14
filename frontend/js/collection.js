@@ -35,7 +35,7 @@ const collection=(()=>{
   if(modal.open)$('#rfStatus').textContent=s
   else toast(s)
  }
- async function transfer(id,payload){
+ async function transfer(id,payload,ownerId=bookId){
   const store=await(db??=new Promise((ok,no)=>{
    const r=indexedDB.open('learning-map-clips',1)
    r.onupgradeneeded=()=>r.result.createObjectStore('images')
@@ -44,7 +44,7 @@ const collection=(()=>{
   }))
   return new Promise((ok,no)=>{
    const tx=store.transaction('images',payload?'readwrite':'readonly')
-   const bag=tx.objectStore('images'),path=bookId+'/'+id
+   const bag=tx.objectStore('images'),path=ownerId+'/'+id
    const r=payload?bag.put(payload,path):bag.get(path)
    tx.oncomplete=()=>ok(payload||r.result)
    tx.onabort=()=>no(tx.error)
@@ -54,7 +54,7 @@ const collection=(()=>{
   const ids=new Set([...data.items,...data.questions,...notebook.attachments()].map(m=>m.imageId).filter(Boolean))
   await Promise.all([...ids].map(async id=>{
    try{
-    const v=await transfer(id)
+    const v=await transfer(id)||(bookId===legacyId?await transfer(id,null,'primer'):null)
     if(typeof v==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v))cache.set(id,v)
    }catch{ /* Keep text and page references if a browser disallows IndexedDB. */ }
   }))

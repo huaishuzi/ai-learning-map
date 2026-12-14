@@ -1,5 +1,4 @@
-let noteSelection='',findTerm='',selectionIds=[],pdf,PDF,renderId=0,bookScale=1,resizer,cover='',pdfReady,backPages=[],selectedText='',scrollYratio=0,zoomTimer=0,browse=false,peekOrigin=null
-try{cover=sessionStorage.getItem('primer-cover')||''}catch{}
+let noteSelection='',findTerm='',selectionIds=[],pdf,PDF,renderId=0,bookScale=1,resizer,pdfReady,backPages=[],selectedText='',scrollYratio=0,zoomTimer=0,browse=false,peekOrigin=null
 async function loadDocument(file,url){
 
  const base=new URL('node_modules/pdfjs-dist/',document.baseURI).href
@@ -10,31 +9,10 @@ async function loadDocument(file,url){
  return task.promise
 }
 async function openPDF(file){
- const url=isPrimer?'textbook.pdf':assetURL(bookId)+'book.pdf'
+ const url=assetURL(bookId)+'book.pdf'
  const doc=await loadDocument(file,url)
  if(doc.numPages!==pageCount)throw Error('请选择对应的 '+pageCount+' 页 PDF')
  pdf=doc
- if(isPrimer)await primerCover(doc)
-}
-let coverPending=false
-async function ensurePrimerCover(){
- if(window.studioLibrary?.publicDemo||isPrimer||cover||coverPending)return
- coverPending=true
- try{
-  const doc=await loadDocument(null,'textbook.pdf')
-  try{await primerCover(doc)}finally{await doc.destroy()}
- }catch{ /* The built-in textbook is optional. */ }
-}
-async function primerCover(doc){
- const first=await doc.getPage(1),v=first.getViewport({scale:1.5})
- const page=document.createElement('canvas');page.width=v.width;page.height=v.height
- await first.render({viewport:v,canvasContext:page.getContext('2d')}).promise
- const img=document.createElement('canvas');img.width=360;img.height=503
- const wide=v.width>v.height
- img.getContext('2d').drawImage(page,wide?v.width*.516:0,wide?v.height*.066:0,wide?v.width*.305:v.width,wide?v.height*.854:v.height,0,0,img.width,img.height)
- cover=img.toDataURL('image/jpeg',.92)
- try{sessionStorage.setItem('primer-cover',cover)}catch{}
- document.querySelectorAll('.cover img[data-primer]').forEach(el=>el.src=cover)
 }
 function pdfView(){
  return '<section id="reader"><div class="readbar">'+I('toc','sidebar','教材目录')+I('fullsearch','search','搜索全书')+I('return','back','返回上一处')+B('crop',icon('crop')+'<span>框选</span>','','cropBtn')+'<div class="pagebar">'+I('prev','left','上一页')+'<input id="page" type="number" aria-label="PDF 页码" min="1" max="'+pageCount+'" value="'+pageNum+'"><small>/ '+pageCount+'</small>'+I('next','right','下一页')+'</div>'+I('smaller','minus','缩小页面')+I('larger','plus','放大页面')+I('mark','star','添加或移除书签',state.bookmarks.includes(pageNum)?'marked':'')+I('browse','eye',browse?'退出浏览模式（恢复文字选中）':'浏览模式（只翻页，不选中文字）',browse?'marked':'')+'</div><button class="wake" data-a="wake" aria-label="显示阅读工具">'+icon('up')+'</button><div id="viewport"><div id="paper"></div></div></section>'

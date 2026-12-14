@@ -42,11 +42,11 @@ function loadTrails(){
 const trails=loadTrails()
 const saveTrails=()=>localStorageSafe(trailKey,JSON.stringify(trails))
 // Curated physical page numbers apply only to these editions.
-const guidedBooks = new Set(['primer',
+const guidedBooks = new Set([
  '07098d21ea0f4ad6c42020ac562d2ca3a070265cd02572d68d09b447ab7438ee',
  '7911111c76c1dfa750b1c603437e369ce2d384c7dbd713939efa42497462314b',
  '9a2e4bfe2a4faaae9e180df0abf1959103b80a08689c8112f822e7464f9a2da0'])
-const lessonAt = i => (guidedBooks.has(bookId)&&fieldNotes[topicName(i)]) || {}
+const lessonAt = i => activeBook.lessons?.[topicName(i)] || (guidedBooks.has(bookId)&&fieldNotes[topicName(i)]) || {}
 const sourcePage = i => {
  const p = lessonAt(i).page
  return p && p <= pageCount ? p : byNum[topics[i].refs[0]].pdf_page
@@ -75,12 +75,11 @@ function trailList(limit=trails.length){
  return trails.slice(0,limit).map((t,k)=>B('resumeTrail','<span>'+esc(t.question)+'<small>PDF '+t.page+'　·　'+esc(t.visited.map(topicName).join(' → '))+'</small></span><em>'+(t.done?'回顾':t.stack.length>1?'继续补学':'继续探索')+'</em>'+icon('right'),k,'trailRow')).join('')
 }
 function exploration(){
- ensurePrimerCover()
  const target=trailTarget(), i=target<0?guidePageTopic(pageNum):target
  const question=lessonAt(i).question||'从「'+topicName(i)+'」开始探索'
  const deps=prior[i].slice(0,3)
- const cases=volumes.filter(v=>v.id!==bookId && guidedBooks.has(v.id)).slice(0,3)
- const prompts=v=>v.id==='primer'?fieldNotes['数组传参'].question:fieldNotes[/微积分/.test(v.title)?'积分上限函数':/网络/.test(v.title)?'缓存与更新':'队列与等待'].question
+ const cases=volumes.filter(v=>v.id!==bookId && (v.prompt||guidedBooks.has(v.id))).slice(0,3)
+ const prompts=v=>v.prompt||fieldNotes[/微积分/.test(v.title)?'积分上限函数':/网络/.test(v.title)?'缓存与更新':'队列与等待'].question
  return '<div class="wrap discovery"><div class="bar"><h1>探索</h1><div class="buttons">'+B('notebookExample',icon('pencil')+' 整理笔记','','quietLink')+B('paths',icon('list')+' 全书路径','','quietLink')+'</div></div>'+
  '<form id="goalForm">'+icon('search')+'<input id="goal" autocomplete="off" maxlength="260" aria-label="本书学习目标" placeholder="想弄懂什么？输入本书概念或问题…"><button aria-label="查找相关知识">'+icon('arrow')+'</button></form><div id="goalHits"></div>'+
  '<div class="caseHero"><div><small>'+esc(volumes.find(v=>v.id===bookId).title)+'　 /　 PDF '+sourcePage(i)+'</small><h2>'+esc(question)+'</h2><div class="buttons">'+B('beginTrail',icon('spark')+' 开始探索',i,'launch')+B('page','阅读原文 '+icon('arrow'),sourcePage(i),'quietLink')+'</div></div>'+

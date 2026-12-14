@@ -11,10 +11,10 @@ Learning Map 是面向计算机科学初学者的阅读与学习工作台。读�
 | 功能 | 当前支持 |
 | --- | --- |
 | 书架与阅读器 | 多书切换、阅读进度、目录跳转、全文检索、划词、高亮、笔记和书签 |
-| 学习路径与地图 | 内置教材有精编知识关系。新书默认按阅读顺序生成主题，精编后可补充前置关系 |
-| 问答与档案 | 内置教材有离线示例。自由问答需单独连接兼容的 AI 服务。个人记录按浏览器来源和书籍分别保存 |
+| 学习路径与地图 | 精编书包可提供知识关系。新书默认按阅读顺序生成主题，精编后可补充前置关系 |
+| 问答与档案 | 书包可附带离线示例。自由问答需单独连接兼容的 AI 服务。个人记录按浏览器来源和书籍分别保存 |
 
-主分支包含 [前端](frontend/)、[业务后端](backend/) 和 [本地工具](tools/)。[exports](exports/) 提供三个书包，可拖到根目录的“导入新书.cmd”上架。《C Primer Plus》原书需自行提供。添加教材请看 [导书 README](tools/importer/README.md)。
+主分支包含 [前端](frontend/)、[业务后端](backend/) 和 [本地工具](tools/)。[exports](exports/) 中的四个书包都可以拖到根目录的“导入新书.cmd”上架。书架只显示已导入的教材。添加教材请看 [导书 README](tools/importer/README.md)。
 
 ## 从教材到练习
 
@@ -68,9 +68,9 @@ python tools/preview/check_collection.py --url http://127.0.0.1:5215/
 | 框选、收集箱、笔记 | [collection.js](frontend/js/collection.js)、[notebook.js](frontend/js/notebook.js) |
 | 题库、练习、复习 | [question-bank.js](frontend/data/question-bank.js)、[practice.js](frontend/js/practice.js) |
 | 书架、阅读器、检索 | `frontend/js/shelf.js`、`reader.js`、`search.js` |
-| 地图布局、节点与连线 | `frontend/js/graph.js`。内置教材的前置关系也在该文件的 `prior` 中，修改时和组长核对 |
+| 地图布局、节点与连线 | `frontend/js/graph.js`。前置关系来自各书包 book.json 的 prior 字段 |
 | 对话界面、接口请求、学习记录 | `frontend/js/chat.js`、`model.js` |
-| 书籍数据和内置问答的出处 | `frontend/data/book.js`、`relations.js` |
+| 书籍数据与离线问答 | 书包内的 book.json、frontend/js/model.js |
 | 图标与玻璃效果 | `frontend/assets/glyphs.js`、`frontend/js/liquid.js` |
 | 基础布局、书架、透明材质、配色字体 | `frontend/css/` 中依次加载 style.css、glass.css、liquid.css、sky.css |
 
@@ -88,10 +88,10 @@ python tools/preview/serve.py
 
 打开 [本地书架](http://127.0.0.1:5215/)。首次安装或依赖锁文件变动时再执行第一行。保持运行窗口开启，按 Ctrl+C 停止。未设置 `STUDIO_PORT` 时默认使用 5205。切换端口后，浏览器会使用独立的学习记录。
 
-使用内置教材时，可在启动命令末尾传入对应的 746 页 PDF 路径。详见[导书说明](tools/importer/README.md#内置教材)。如果只测试自己的新书，可以直接导入并打开它。
+首次启动若书架为空，请先[导入书包](tools/importer/README.md)。预览服务从本地书库统一读取封面、原书、全文索引和学习数据。
 
 ## 提交前检查
 
 1. 用一本已导入的书检索关键词，跳到命中页并添加书签。切换到另一本，确认书签各自独立。
-2. 用内置示例检查问答归档、分屏地图和原书跳转。联网联调按[接口约定](docs/接口约定.md)执行。
+2. 用《C Primer Plus》书包的离线示例检查问答归档、分屏地图和原书跳转。联网联调按[接口约定](docs/接口约定.md)执行。
 3. 查看 `git status`，核对提交范围。不要提交个人书库、全文索引、密码或依赖目录。合并独立开发分支时，检查是否意外删除其他成员的文件。

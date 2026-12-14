@@ -4,8 +4,7 @@ Object.assign(icons,{
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  check:'M4 12l5 5L20 6'
 })
-const volumes=[...(window.studioLibrary?.publicDemo?[]:[{id:'primer',title:'C Primer Plus',first:1,last:book.meta.pages,label:'第 6 版 · 中文版',subtitle:'Stephen Prata'}]),
- ...(window.studioLibrary?.items||[]).map(m=>({id:m.id,title:m.book,first:1,last:m.pages,label:m.pages+' 页',subtitle:m.author}))]
+const volumes=window.studioLibrary.items.map(m=>({id:m.id,title:m.book,first:1,last:m.pages,label:m.pages+' 页',subtitle:m.author,prompt:m.prompt}))
 function rememberReading(page){state.page=page}
 function bookmark(k){
  const v=volumes[k]
@@ -32,7 +31,6 @@ function openVolume(k,mode){
  else movePage(mode==='start'?1:bookmark(k).page,false,mode==='start'?0:state.ratio||0)
 }
 function shelf(){
- ensurePrimerCover()
  const ids=volumes.map((_,k)=>k)
  return '<div class="library '+(state.list?'libraryList':'')+'"><h1>书架</h1><div class="volumes">'+ids.map(k=>{
  const v=volumes[k],b=bookmark(k)
@@ -79,7 +77,7 @@ const shelfActions={
    try{
     const parsed=JSON.parse(await file.text())
     if(!parsed?.data||typeof parsed.data!=='object')throw Error()
-    const prefix=storagePrefix(parsed.bookId||bookId)
+    const prefix=storagePrefix(parsed.bookId==='primer'?legacyId:parsed.bookId||bookId)
     for(const [k,v] of Object.entries(parsed.data))if(typeof v==='string')localStorage.setItem(prefix+k,v)
     toast('备份已恢复，正在刷新…');setTimeout(()=>location.reload(),600)
    }catch{toast('备份文件格式无效')}

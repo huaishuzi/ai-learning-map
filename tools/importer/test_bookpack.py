@@ -34,11 +34,15 @@ class ImportTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate(data, meta["id"])
                 _, other = importer.add(sample(root, 21))
+                self.assertEqual(catalog("")["active"], catalog("unknown")["active"])
                 result = catalog(other["id"])
                 self.assertEqual(len(result["items"]), 2)
                 self.assertEqual(result["active"]["entries"][1]["pdf_page"], 21)
                 (root/other["id"]/"cover.jpg").unlink()
                 self.assertEqual(len(catalog("")["items"]), 1)
+                self.assertEqual(catalog(other["id"])["active"]["meta"]["id"], meta["id"])
+                (root/meta["id"]/"cover.jpg").unlink()
+                self.assertEqual(catalog(""), {"items": [], "active": None})
 
     def test_epub(self):
         with tempfile.TemporaryDirectory() as name, patch("import_books.LIBRARY", Path(name)):

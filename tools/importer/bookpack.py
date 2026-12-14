@@ -81,7 +81,7 @@ def catalog(selected):
         try:
             data = read_pack(folder)
             items.append(data["meta"])
-            if selected == folder.name:
+            if active is None or selected == folder.name:
                 active = data
         except (ValueError, KeyError, TypeError, OSError, AttributeError) as error:
             print("忽略损坏的书包", folder.name, error)

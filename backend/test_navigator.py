@@ -92,7 +92,12 @@ def check(folder):
         prepare()
         prepare()
         with TestClient(app) as client:
-            assert len(items) == 3
+            assert len(items) == 4
+            primer = next(key for key, meta in items.items() if "C Primer Plus" in meta["book"])
+            assert items[primer]["pages"] == 746
+            assert client.get(f"/books/{primer}/book.pdf", headers={"Range": "bytes=0-3"}).content == b"%PDF"
+            assert len(client.get(f"/books/{primer}/pages.json").json()) == 746
+            assert client.get("/data/book.js").status_code == 404
             assert first in client.get("/").text
             assert client.get("/css/navigator.css").is_success
             assert client.get(f"/books/{first}/cover.jpg").is_success
@@ -106,7 +111,8 @@ def check(folder):
             login = client.post("/api/v1/auth/login", data=dict(username="navigator", password=password))
             token = login.json()["access_token"]
             client.headers.update({"Authorization": "Bearer " + token})
-            assert len(client.get("/api/v1/subjects").json()) == 3
+            names = [s["name"] for s in client.get("/api/v1/subjects").json()]
+            assert sorted(names) == sorted(meta["book"] for meta in items.values())
             req = dict(question="为什么成立", target=dict(index=1, title="积分上限函数", summary=""),
                        candidates=[dict(index=0, title="定积分", summary="")])
             config = dict(api_key="test", base_url="https://example.invalid", timeout=10, model="test")

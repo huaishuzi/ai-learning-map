@@ -1,17 +1,9 @@
-// Directed learning suggestions, independent of the book's chapter order.
-const prior=activeBook.prior||[
- [],[0],[1],[2],[2],[4],[5],[4],[4],[8],[4],[10],[4],[11],
- [11],[11],[14,15],[14],[15],[15],[18],[9],[18,21],
- [2,11],[23,18],[23,1],[23],[4,14],[27],[26,27],[23,29,12],[26,27],[26],[28,29,30],[28,30],[27],
- [6,29],[36,21],[36,30],[30,38],[23,25],[40],[26,12],[40,32],
- [21],[44],[45],[4,27],[47,26],[47],[26,47],[23,26],[4],[52],[53,47],[7],[55,25],[23],[23,56],[18,56],[42,30],[23],
- [47,23],[62,42,48],[63],[63,24]]
+const prior=activeBook.prior
 const after=i=>prior.flatMap((p,j)=>p.includes(i)?[j]:[])
 const chapterAt=p=>chapters.findLast(c=>c.pdf_page<=p)
 const pageEntries=entries.slice().sort((a,b)=>a.pdf_page-b.pdf_page)
 const entryAt=p=>pageEntries.findLast(e=>e.pdf_page<=p&&owner(e)>=0)
-const pageTopic=p=>isPrimer&&p===312?30:Math.max(0,owner(entryAt(p)))
-const sampleFor=i=>isPrimer&&[6,8,11,5,7,10,0,1,2,3,4,9,12,13,14].find(k=>library[k][0]===i||conceptLinks[k].includes(i))
+const pageTopic=p=>Math.max(0,owner(entryAt(p)))
 const topicName=i=>topics[i]?.title||'未分类'
 const recordTopics=r=>unique([r.i,...(conceptLinks[r.k]||[])].filter(i=>topics[i]))
 function referenceList(i,r){
