@@ -10,12 +10,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.config import settings
 from app.core.limiter import RATE_LIMIT_AVAILABLE, limiter
 from app.database import Base, engine
-from app.routers import auth, knowledge, notebooks, notes, qa
+from app.routers import admin, auth, knowledge, notebooks, notes, qa
+from app.services.books import BOOKS_DIR, STATIC_BOOKS_PREFIX, ensure_books_dir
 
 
 @asynccontextmanager
@@ -81,3 +83,9 @@ app.include_router(knowledge.router, prefix=settings.API_PREFIX)
 app.include_router(notes.router, prefix=settings.API_PREFIX)
 app.include_router(notebooks.router, prefix=settings.API_PREFIX)
 app.include_router(qa.router, prefix=settings.API_PREFIX)
+app.include_router(admin.router, prefix=settings.API_PREFIX)
+
+# ---------- 教材静态文件（/static/books/<filename>） ----------
+# 目录必须先存在：StaticFiles(check_dir=True) 在目录缺失时会在启动阶段直接抛错。
+ensure_books_dir()
+app.mount(STATIC_BOOKS_PREFIX, StaticFiles(directory=BOOKS_DIR), name="books")

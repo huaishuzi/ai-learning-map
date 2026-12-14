@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     # 生产环境建议回调到 10~20/minute，或改为按用户维度限流。
     QA_RATE_LIMIT: str = "100/minute"  # 每个 IP 对 /qa/ask 与 /qa/ask/stream 的限额
 
+    # ---------- 教材文件（开发者上传 PDF） ----------
+    # 公开访问前缀：留空则回退到请求自身的 base_url（本机演示为 http://127.0.0.1:8000）。
+    # 部署到云上 / 走 Nginx 反向代理时填 https://your-domain.com，避免返回内网地址。
+    PUBLIC_BASE_URL: str = ""
+    # 单个教材 PDF 大小上限（MB），超过返回 413
+    MAX_BOOK_SIZE_MB: int = 200
+
     # ---------- JWT 认证 ----------
     # 生产务必用环境变量覆盖为随机长串，切勿使用默认值
     SECRET_KEY: str = "dev-secret-change-me-please-set-in-env"

@@ -64,6 +64,8 @@ class Subject(Base):
     id: Mapped[int] = mapped_column(BIGINT_PK, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # 开发者上传的教材 PDF 文件名（真实文件存于 backend/books/，为空=未绑定教材）
+    book_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # 第一版学科为公共（owner 可为空），预留归属字段不启用多租户
     owner_id: Mapped[Optional[int]] = mapped_column(
         BIGINT_PK, ForeignKey("users.id"), nullable=True

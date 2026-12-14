@@ -12,6 +12,7 @@ __pycache__/
 *.db
 *.sqlite3
 dev.db
+backend/books/
 
 # ===== 环境变量 / 密钥（极其重要，千万别传密钥）=====
 .env

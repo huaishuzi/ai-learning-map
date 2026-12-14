@@ -1,7 +1,7 @@
 """知识地图路由：学科列表 / 新建学科、学科知识树、新建知识点。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ import app.models as models
 from app.core.security import get_current_user
 from app.database import get_db
 from app.schemas import NodeCreate, NodeOut, SubjectCreate, SubjectOut, TreeNode
+from app.services.books import build_book_url
 
 router = APIRouter(tags=["knowledge"])
 
@@ -19,8 +20,19 @@ def _sort_nodes(items: list) -> list:
 
 
 @router.get("/subjects", response_model=list[SubjectOut], summary="获取学科列表")
-def list_subjects(db: Session = Depends(get_db)):
-    return db.scalars(select(models.Subject).order_by(models.Subject.id)).all()
+def list_subjects(request: Request, db: Session = Depends(get_db)):
+    subjects = db.scalars(select(models.Subject).order_by(models.Subject.id)).all()
+    # 手工组装而非直接返回 ORM 对象：book_url 需要基于「本次请求的域名」动态拼装，
+    # ORM 的 Subject 上并没有这个属性。
+    return [
+        {
+            "id": s.id,
+            "name": s.name,
+            "description": s.description,
+            "book_url": build_book_url(request, s.book_filename),
+        }
+        for s in subjects
+    ]
 
 
 @router.post(

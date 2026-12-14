@@ -95,6 +95,8 @@ class SubjectOut(BaseModel):
     id: int
     name: str
     description: str | None = None
+    # 该学科绑定的教材 PDF 完整访问地址；未绑定教材为 null
+    book_url: str | None = None
 
 
 class SubjectCreate(BaseModel):
@@ -208,3 +210,14 @@ class NotebookExportOut(BaseModel):
 class NoteSourceOut(BaseModel):
     source_type: str = Field(..., description="片段来源类型：qa（AI 问答）/ preset（预设块）")
     source: dict = Field(..., description="原始出处对象的完整内容")
+
+# ---------- 开发者后台：教材绑定 ----------
+class AdminBookOut(BaseModel):
+    """开发者后台的一行：学科 → 教材绑定情况。"""
+
+    subject_id: int = Field(..., description="学科 ID")
+    subject_name: str = Field(..., description="学科名称")
+    book_filename: str | None = Field(None, description="backend/books 下的真实文件名")
+    book_url: str | None = Field(None, description="可直接访问的 PDF 完整 URL")
+    book_size: int | None = Field(None, description="文件字节数；未绑定或文件缺失为 null")
+    updated_at: datetime | None = None

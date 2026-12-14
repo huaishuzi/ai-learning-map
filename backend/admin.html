@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI 学习地图 · 开发者后台</title>
+<!-- admin.html v4：纯 HTML 渲染，彻底移除 in-DOM template 插槽（空卡片根因）与 Element Plus 组件依赖 -->
+<link rel="icon" href="data:," />
+
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    background: #f4f6fb;
+    color: #1f2d3d;
+  }
+
+  /* Vue 挂载完成前隐藏「已登录」区块；登录框是纯 HTML，始终可见 */
+  #app:not([data-ready]) .page { display: none !important; }
+
+  #boot-hint {
+    padding: 16px 24px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #8792a2;
+    text-align: center;
+  }
+  #boot-hint pre {
+    margin: 10px auto 0;
+    max-width: 720px;
+    padding: 12px;
+    background: #fff5f5;
+    border: 1px solid #f2c6c6;
+    border-radius: 8px;
+    color: #b3261e;
+    text-align: left;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  /* ---------- 纯 HTML 登录卡片 ---------- */
+  .login-wrap {
+    min-height: 100vh;
+    padding: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #eef2ff 0%, #f7f9ff 55%, #e8f7f2 100%);
+  }
+  .login-card {
+    width: 400px;
+    background: #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(31, 45, 61, 0.12);
+    padding: 28px 26px;
+  }
+  .login-title {
+    font-size: 18px;
+    font-weight: 600;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  .field-label {
+    display: block;
+    font-size: 13px;
+    color: #5b6675;
+    margin: 0 0 6px;
+  }
+  .text-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid #dcdfe6;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #1f2d3d;
+    background: #fff;
+    outline: none;
+    margin-bottom: 14px;
+    transition: border-color 0.15s;
+  }
+  .text-input:focus { border-color: #409eff; }
+  .text-input.small { height: 32px; font-size: 13px; margin-bottom: 0; }
+  .text-input.file-input { height: auto; padding: 8px 10px; }
+  .primary-btn {
+    width: 100%;
+    height: 40px;
+    border: none;
+    border-radius: 8px;
+    background: #409eff;
+    color: #ffffff;
+    font-size: 14px;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .primary-btn:hover { background: #66b1ff; }
+  .primary-btn:disabled { background: #a0cfff; cursor: not-allowed; }
+  .link-btn {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: #909399;
+    font-size: 12px;
+    cursor: pointer;
+    margin-top: 10px;
+    padding: 4px;
+  }
+  .link-btn:hover { color: #409eff; }
+  .warn-bar {
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #fdf6ec;
+    border: 1px solid #faecd8;
+    color: #b88230;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .warn-bar.danger { background: #fef0f0; border-color: #fde2e2; color: #c45656; }
+  .api-tip { margin-top: 18px; font-size: 12px; color: #8792a2; }
+
+  /* ---------- 已登录后台 ---------- */
+  .page { min-height: 100vh; display: flex; flex-direction: column; }
+  .topbar {
+    height: 60px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #ffffff;
+    border-bottom: 1px solid #e8ecf3;
+  }
+  .brand { font-size: 16px; font-weight: 600; }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .who { font-size: 13px; color: #5b6675; }
+  .who code { background: #f2f5fa; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .content { flex: 1; padding: 22px 24px; max-width: 1180px; width: 100%; margin: 0 auto; min-height: 400px; }
+  .panel { background: #fff; border: 1px solid #e8ecf3; border-radius: 12px; min-height: 360px; overflow: hidden; }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid #eef1f6;
+  }
+  .panel-head .left { display: flex; align-items: center; gap: 10px; }
+  .panel-title { font-size: 15px; font-weight: 600; }
+  .tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: #eef1f6;
+    color: #5b6675;
+    font-size: 12px;
+  }
+  .btn {
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    background: #f2f5fa;
+    color: #2c3e50;
+    transition: background 0.15s, opacity 0.15s;
+  }
+  .btn:hover { background: #e6ebf3; }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary { background: #409eff; color: #fff; }
+  .btn-primary:hover { background: #66b1ff; }
+  .btn-danger { background: #fef0f0; color: #c45656; border-color: #fde2e2; }
+  .btn-danger:hover { background: #fde2e2; }
+  .btn-sm { height: 26px; padding: 0 10px; font-size: 12px; }
+
+  .state-line { padding: 30px; text-align: center; color: #8792a2; font-size: 13px; }
+  .book-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .book-table th {
+    text-align: left;
+    font-weight: 600;
+    color: #5b6675;
+    background: #f7f9fc;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e8ecf3;
+    white-space: nowrap;
+  }
+  .book-table td { padding: 12px; border-bottom: 1px solid #f0f2f7; color: #2c3e50; }
+  .book-table tbody tr:hover td { background: #fafcff; }
+  .book-table .center { text-align: center; }
+  .empty-cell { text-align: center; color: #b6bfcc; padding: 36px 0 !important; }
+  .file-name { font-size: 13px; word-break: break-all; color: #2c3e50; }
+  .preview-link { color: #3b6cf6; text-decoration: none; font-size: 13px; }
+  .preview-link:hover { text-decoration: underline; }
+  .muted { color: #b6bfcc; }
+
+  /* ---------- 上传弹窗（纯 HTML） ---------- */
+  .modal-mask {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    background: rgba(31, 45, 61, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+  }
+  .modal {
+    width: 100%;
+    max-width: 540px;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 18px 50px rgba(31, 45, 61, 0.25);
+    overflow: hidden;
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid #eef1f6;
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .modal-close {
+    border: none;
+    background: transparent;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    color: #909399;
+  }
+  .modal-close:hover { color: #c45656; }
+  .modal-body { padding: 18px 20px 4px; }
+  .modal-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid #eef1f6;
+    background: #fafbfe;
+  }
+  .hint { font-size: 12px; color: #8792a2; margin: -6px 0 14px; }
+  .hint.danger { color: #c45656; }
+  .progress-wrap { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
+  .progress-wrap progress { flex: 1; height: 8px; }
+  .progress-text { font-size: 12px; color: #5b6675; min-width: 42px; text-align: right; }
+
+  /* ---------- 轻量 Toast（不依赖 Element Plus） ---------- */
+  #toast-box {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .toast {
+    min-width: 180px;
+    max-width: 340px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(31, 45, 61, 0.18);
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 0.4s, transform 0.4s;
+  }
+  .toast-success { background: #3a9d6a; }
+  .toast-error { background: #d9534f; }
+  .toast-warning { background: #d9a03a; }
+  .toast-info { background: #3b6cf6; }
+  .toast-out { opacity: 0; transform: translateY(-8px); }
+</style>
+</head>
+<body>
+
+<!-- 启动兜底提示：Vue 挂载成功后移除；失败时在这里显示具体错误 -->
+<div id="boot-hint">正在加载开发者后台…</div>
+
+<div id="app">
+  <!-- ============ 未登录：纯 HTML 登录框 ============ -->
+  <div v-if="!isLoggedIn" class="login-wrap">
+    <div class="login-card">
+      <div class="login-title">AI 学习地图 · 开发者后台</div>
+
+      <div v-if="storageBlocked" class="warn-bar">
+        浏览器拦截了本地存储（Tracking Prevention）：Token 仅保存在当前页面内存中，
+        刷新后需重新登录，不影响上传。
+      </div>
+
+      <label class="field-label">账号</label>
+      <input
+        class="text-input"
+        v-model.trim="loginForm.username"
+        placeholder="开发者账号（demo）"
+        @keyup.enter="login"
+      />
+
+      <label class="field-label">密码</label>
+      <input
+        class="text-input"
+        type="password"
+        v-model="loginForm.password"
+        placeholder="密码（demo123）"
+        @keyup.enter="login"
+      />
+
+      <button class="primary-btn" :disabled="loginLoading" @click="login">
+        {{ loginLoading ? "登录中…" : "登录" }}
+      </button>
+      <button class="link-btn" @click="clearLocalState">清除本地登录状态</button>
+
+      <div class="api-tip">
+        后端地址（/api/v1）
+        <input
+          class="text-input small"
+          v-model="apiBase"
+          placeholder="http://127.0.0.1:8000/api/v1"
+        />
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 已登录：书籍管理（纯 HTML 表格） ============ -->
+  <div v-else class="page">
+    <header class="topbar">
+      <div class="brand">AI 学习地图 · 开发者后台</div>
+      <div class="topbar-right">
+        <span class="who">账号：{{ username }} · 后端：<code>{{ apiBase }}</code></span>
+        <button class="btn" :disabled="loading" @click="refresh">刷新</button>
+        <button class="btn btn-danger" @click="logout()">退出</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div v-if="!isDeveloper" class="warn-bar">
+        当前账号不是开发者（demo），后台接口会返回 403。请用 demo 账号登录。
+      </div>
+
+      <div v-if="loadError" class="warn-bar danger">
+        <span>{{ loadError }}</span>
+        <button class="btn btn-sm" style="margin-left: 10px" @click="loadBooks">重试</button>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div class="left">
+            <span class="panel-title">书籍管理</span>
+            <span class="tag">共 {{ books.length }} 个学科</span>
+          </div>
+          <button
+            class="btn btn-primary"
+            :disabled="!books.length || loading"
+            @click="openUpload(null)"
+          >上传教材</button>
+        </div>
+
+        <div v-if="loading" class="state-line">加载中…</div>
+
+        <table v-else class="book-table">
+          <thead>
+            <tr>
+              <th style="width: 90px">学科 ID</th>
+              <th>学科</th>
+              <th>绑定教材</th>
+              <th style="width: 110px">大小</th>
+              <th style="width: 110px">预览</th>
+              <th style="width: 140px">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="b in books" :key="b.subject_id">
+              <td class="center">{{ b.subject_id }}</td>
+              <td>{{ b.subject_name }}</td>
+              <td>
+                <span v-if="b.book_filename" class="file-name">{{ b.book_filename }}</span>
+                <span v-else class="muted">未绑定</span>
+              </td>
+              <td class="center">{{ formatSize(b.book_size) }}</td>
+              <td class="center">
+                <a
+                  v-if="b.book_url"
+                  :href="b.book_url"
+                  target="_blank"
+                  rel="noopener"
+                  class="preview-link"
+                >打开 PDF</a>
+                <span v-else class="muted">—</span>
+              </td>
+              <td class="center">
+                <button class="btn btn-sm" @click="openUpload(b)">上传 / 替换</button>
+              </td>
+            </tr>
+            <tr v-if="!books.length">
+              <td colspan="6" class="empty-cell">暂无学科，请先在系统中创建学科</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- 上传弹窗：纯 HTML -->
+    <div v-if="uploadVisible" class="modal-mask" @click.self="closeUpload()">
+      <div class="modal">
+        <div class="modal-head">
+          <span>上传教材 PDF</span>
+          <button class="modal-close" @click="closeUpload()">×</button>
+        </div>
+
+        <div class="modal-body">
+          <label class="field-label">选择学科</label>
+          <select class="text-input" v-model="uploadForm.subject_id" :disabled="uploading">
+            <option :value="null" disabled>请选择要绑定教材的学科</option>
+            <option v-for="b in books" :key="b.subject_id" :value="b.subject_id">
+              {{ b.subject_name }}（ID {{ b.subject_id }}）
+            </option>
+          </select>
+          <div v-if="!books.length" class="hint danger">当前没有学科，无法上传。</div>
+
+          <label class="field-label">教材文件</label>
+          <input
+            type="file"
+            accept=".pdf"
+            class="text-input file-input"
+            :disabled="uploading"
+            @change="onFileChange"
+          />
+          <div class="hint">仅支持 .pdf；单文件不超过 {{ maxSizeMb }}MB</div>
+
+          <div v-if="uploading || uploadPercent > 0" class="progress-wrap">
+            <progress :value="uploadPercent" max="100"></progress>
+            <span class="progress-text">{{ uploadPercent }}%</span>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button class="btn" :disabled="uploading" @click="closeUpload()">取消</button>
+          <button class="btn btn-primary" :disabled="uploading" @click="submitUpload">
+            {{ uploading ? "上传中…" : "上传" }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Vue 开发版（含警告与可读错误栈）；unpkg 失败时同步回退 jsdelivr -->
+<script src="https://unpkg.com/vue@3.4.31/dist/vue.global.js"></script>
+<script>
+  window.Vue || document.write(
+    '<script src="https://cdn.jsdelivr.net/npm/vue@3.4.31/dist/vue.global.js"><\/script>'
+  );
+</script>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------- 启动兜底：任何失败都显示在页面上，而不是白屏 ----------------
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c];
+    });
+  }
+
+  function showBootError(msg) {
+    var hint = document.getElementById("boot-hint");
+    if (!hint) {
+      hint = document.createElement("div");
+      hint.id = "boot-hint";
+      document.body.insertBefore(hint, document.body.firstChild);
+    }
+    hint.style.display = "block";
+    hint.style.color = "#b3261e";
+    hint.style.background = "#fff5f5";
+    hint.innerHTML = "<b>开发者后台启动失败</b><pre>" + escapeHtml(msg) + "</pre>";
+  }
+
+  window.addEventListener("error", function (e) {
+    var detail = (e.message || "脚本错误") + "\n" + ((e.error && e.error.stack) || "");
+    showBootError(detail);
+  });
+
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e.reason;
+    showBootError("未处理的 Promise 异常：\n" + ((r && r.stack) || r));
+  });
+
+  setTimeout(function () {
+    if (window.__APP_MOUNTED__) return;
+    showBootError(
+      "Vue 未能在 3.5 秒内挂载。\n" +
+      "请按 F12 检查：\n" +
+      "1) Network 里 vue.global.js 是否 200（CDN 可能被拦截）；\n" +
+      "2) Console 里的红色报错；\n" +
+      "3) 是否用 file:// 直接打开（请改用 http://127.0.0.1:8080/admin.html）。"
+    );
+  }, 3500);
+
+  // ---------------- 轻量 Toast（零依赖，不依赖 Element Plus） ----------------
+  function notify(kind, msg) {
+    console.log("[notify:" + kind + "] " + msg);
+    var box = document.getElementById("toast-box");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "toast-box";
+      document.body.appendChild(box);
+    }
+    var el = document.createElement("div");
+    el.className = "toast toast-" + (kind || "info");
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(function () { el.classList.add("toast-out"); }, 2600);
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3200);
+  }
+
+  if (!window.Vue) {
+    showBootError("Vue 未加载：unpkg 与 jsdelivr 都不可达，或被浏览器插件拦截。");
+    return;
+  }
+
+  var Vue = window.Vue;
+  var DEFAULT_API = "http://127.0.0.1:8000/api/v1";
+  var DEFAULT_MAX_MB = 200;
+
+  try {
+    var app = Vue.createApp({
+      setup: function () {
+        // ---------- 存储层：内存优先，localStorage 仅尽力持久化 ----------
+        // Tracking Prevention 拦截 localStorage 时不抛错也不影响渲染：
+        // 读写失败就退化为内存变量，刷新后 Token 丢失、重新登录即可。
+        var memoryStore = { token: "", username: "", apiBase: "" };
+        var storageBlocked = Vue.ref(false);
+
+        function safeGet(key, memKey) {
+          try {
+            var value = window.localStorage.getItem(key);
+            if (value) return value;
+          } catch (e) {
+            storageBlocked.value = true;
+          }
+          return memoryStore[memKey] || "";
+        }
+
+        function safeSet(key, memKey, value) {
+          memoryStore[memKey] = value;
+          try {
+            window.localStorage.setItem(key, value);
+          } catch (e) {
+            storageBlocked.value = true;
+          }
+        }
+
+        function safeRemove(key, memKey) {
+          memoryStore[memKey] = "";
+          try {
+            window.localStorage.removeItem(key);
+          } catch (e) {
+            storageBlocked.value = true;
+          }
+        }
+
+        // ---------- 基础状态 ----------
+        var apiBase = Vue.ref(safeGet("admin_api_base", "apiBase") || DEFAULT_API);
+        var token = Vue.ref(safeGet("admin_token", "token"));
+        var username = Vue.ref(safeGet("admin_username", "username"));
+        var isLoggedIn = Vue.computed(function () { return !!token.value; });
+        var isDeveloper = Vue.computed(function () { return username.value === "demo"; });
+        var maxSizeMb = Vue.ref(DEFAULT_MAX_MB);
+
+        function api(path) {
+          return apiBase.value.replace(/\/+$/, "") + path;
+        }
+        function authHeaders(extra) {
+          var headers = extra || {};
+          if (token.value) headers.Authorization = "Bearer " + token.value;
+          return headers;
+        }
+        function parseError(resp) {
+          return resp.json().then(
+            function (data) {
+              if (typeof data.detail === "string") return data.detail;
+              if (Array.isArray(data.detail)) {
+                return data.detail.map(function (d) {
+                  return d.msg || JSON.stringify(d);
+                }).join("；");
+              }
+              return JSON.stringify(data);
+            },
+            function () { return "HTTP " + resp.status; }
+          );
+        }
+
+        // ---------- 书籍列表 ----------
+        var books = Vue.ref([]);
+        var loading = Vue.ref(false);
+        var loadError = Vue.ref("");
+
+        function loadBooks() {
+          if (!token.value) return Promise.resolve();
+
+          loading.value = true;
+          loadError.value = "";
+
+          return fetch(api("/admin/books"), { headers: authHeaders() })
+            .then(function (resp) {
+              if (resp.status === 401) {
+                logout(true);
+                notify("error", "登录已过期，请重新登录");
+                return null;
+              }
+              if (resp.status === 403) {
+                throw new Error("当前账号不是开发者（demo），无权限访问后台接口");
+              }
+              if (!resp.ok) {
+                return parseError(resp).then(function (msg) {
+                  throw new Error(msg);
+                });
+              }
+              return resp.json();
+            })
+            .then(function (data) {
+              // 关键排查日志：GET /api/v1/admin/books 的原始返回
+              console.log("[admin] GET /admin/books 原始返回:", data);
+              var list = [];
+              if (Array.isArray(data)) {
+                list = data;
+              } else if (data && Array.isArray(data.data)) {
+                list = data.data;
+              } else if (data && Array.isArray(data.items)) {
+                list = data.items;
+              }
+              console.log(
+                "[admin] 解析后学科条数:", list.length,
+                "| 类型:", Object.prototype.toString.call(data),
+                "| 内容:", list
+              );
+              books.value = list;
+            })
+            .catch(function (e) {
+              loadError.value = "加载书籍列表失败：" + (e && e.message ? e.message : e);
+              notify("error", loadError.value);
+            })
+            .then(function () { loading.value = false; });
+        }
+
+        function refresh() {
+          loadBooks().then(function () {
+            if (!loadError.value) notify("success", "已刷新");
+          });
+        }
+
+        // ---------- 登录 / 退出 ----------
+        var loginForm = Vue.reactive({ username: "demo", password: "" });
+        var loginLoading = Vue.ref(false);
+
+        function login() {
+          if (!loginForm.username || !loginForm.password) {
+            notify("warning", "请填写账号和密码");
+            return;
+          }
+          loginLoading.value = true;
+          var body = new URLSearchParams();
+          body.append("username", loginForm.username);
+          body.append("password", loginForm.password);
+
+          fetch(api("/auth/login"), {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString(),
+          })
+            .then(function (resp) {
+              if (!resp.ok) {
+                return parseError(resp).then(function (msg) {
+                  throw new Error(msg);
+                });
+              }
+              return resp.json();
+            })
+            .then(function (data) {
+              token.value = data.access_token;
+              username.value = loginForm.username;
+              safeSet("admin_token", "token", token.value);
+              safeSet("admin_username", "username", username.value);
+              safeSet("admin_api_base", "apiBase", apiBase.value);
+              notify("success", "登录成功");
+              return loadBooks();
+            })
+            .catch(function (e) {
+              notify("error", "登录失败：" + (e && e.message ? e.message : e));
+            })
+            .then(function () { loginLoading.value = false; });
+        }
+
+        function logout(silent) {
+          token.value = "";
+          username.value = "";
+          books.value = [];
+          loadError.value = "";
+          safeRemove("admin_token", "token");
+          safeRemove("admin_username", "username");
+          if (silent !== true) notify("info", "已退出登录");
+        }
+
+        function clearLocalState() {
+          safeRemove("admin_token", "token");
+          safeRemove("admin_username", "username");
+          token.value = "";
+          username.value = "";
+          books.value = [];
+          loadError.value = "";
+          notify("success", "已清除本地登录状态，请重新登录");
+        }
+
+        // ---------- 上传 ----------
+        var uploadVisible = Vue.ref(false);
+        var uploading = Vue.ref(false);
+        var uploadPercent = Vue.ref(0);
+        var uploadForm = Vue.reactive({ subject_id: null });
+        // File 对象不放进 reactive：Proxy 包裹后 FormData.append 会类型校验失败
+        var pickedFile = null;
+
+        function openUpload(row) {
+          uploadForm.subject_id = row
+            ? row.subject_id
+            : (books.value.length ? books.value[0].subject_id : null);
+          pickedFile = null;
+          uploadPercent.value = 0;
+          uploadVisible.value = true;
+        }
+
+        function closeUpload() {
+          if (uploading.value) return;
+          uploadVisible.value = false;
+        }
+
+        function onFileChange(ev) {
+          var input = ev.target;
+          var file = input && input.files && input.files[0];
+          if (!file) {
+            pickedFile = null;
+            return;
+          }
+          if (!/\.pdf$/i.test(file.name || "")) {
+            notify("warning", "只支持 PDF 文件");
+            input.value = "";
+            pickedFile = null;
+            return;
+          }
+          if (file.size > maxSizeMb.value * 1024 * 1024) {
+            notify("warning", "文件超过 " + maxSizeMb.value + "MB");
+            input.value = "";
+            pickedFile = null;
+            return;
+          }
+          pickedFile = file;
+          notify("success", "已选择：" + file.name + "（" + formatSize(file.size) + "）");
+        }
+
+        function submitUpload() {
+          if (!uploadForm.subject_id) {
+            notify("warning", "请选择学科");
+            return;
+          }
+          if (!pickedFile) {
+            notify("warning", "请选择要上传的 PDF");
+            return;
+          }
+
+          var form = new FormData();
+          form.append("subject_id", String(uploadForm.subject_id));
+          form.append("file", pickedFile, pickedFile.name);
+
+          uploading.value = true;
+          uploadPercent.value = 0;
+
+          // 用 XHR 而非 fetch：需要 onprogress 显示上传进度
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", api("/admin/upload_book"));
+          xhr.setRequestHeader("Authorization", "Bearer " + token.value);
+
+          xhr.upload.onprogress = function (ev) {
+            if (ev.lengthComputable) {
+              // 上传阶段占 0~95%，剩余 5% 留给服务端落盘与入库
+              uploadPercent.value = Math.min(95, Math.round((ev.loaded / ev.total) * 95));
+            }
+          };
+
+          xhr.onload = function () {
+            uploading.value = false;
+            if (xhr.status >= 200 && xhr.status < 300) {
+              uploadPercent.value = 100;
+              notify("success", "上传成功，已绑定到该学科");
+              uploadVisible.value = false;
+              loadBooks();
+              return;
+            }
+            var msg = "HTTP " + xhr.status;
+            try {
+              var data = JSON.parse(xhr.responseText);
+              msg = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || data);
+            } catch (e) { /* 非 JSON 响应，保留默认文案 */ }
+            if (xhr.status === 401) logout(true);
+            notify("error", "上传失败：" + msg);
+          };
+
+          xhr.onerror = function () {
+            uploading.value = false;
+            notify("error", "上传失败：网络错误（请确认后端已启动、CORS 已放开）");
+          };
+
+          xhr.send(form);
+        }
+
+        // ---------- 展示工具 ----------
+        function formatSize(n) {
+          if (n === null || n === undefined) return "—";
+          if (n < 1024) return n + " B";
+          if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+          return (n / (1024 * 1024)).toFixed(2) + " MB";
+        }
+
+        // ---------- 关键：页面加载 / 刷新后自动拉取数据 ----------
+        Vue.onMounted(function () {
+          if (token.value) {
+            loadBooks();
+          }
+        });
+
+        return {
+          apiBase: apiBase,
+          username: username,
+          isLoggedIn: isLoggedIn,
+          isDeveloper: isDeveloper,
+          maxSizeMb: maxSizeMb,
+          storageBlocked: storageBlocked,
+
+          loginForm: loginForm,
+          loginLoading: loginLoading,
+          login: login,
+          logout: logout,
+          clearLocalState: clearLocalState,
+
+          books: books,
+          loading: loading,
+          loadError: loadError,
+          loadBooks: loadBooks,
+          refresh: refresh,
+
+          uploadVisible: uploadVisible,
+          uploading: uploading,
+          uploadPercent: uploadPercent,
+          uploadForm: uploadForm,
+          openUpload: openUpload,
+          closeUpload: closeUpload,
+          onFileChange: onFileChange,
+          submitUpload: submitUpload,
+
+          formatSize: formatSize,
+        };
+      },
+    });
+
+    // Vue 运行时异常也显示到页面上，避免「白屏且无提示」
+    app.config.errorHandler = function (err, instance, info) {
+      console.error("[Vue error]", info, err);
+      showBootError("Vue 运行时错误（" + info + "）：\n" + ((err && err.stack) || err));
+    };
+
+    app.mount("#app");
+    document.getElementById("app").setAttribute("data-ready", "1");
+
+    window.__APP_MOUNTED__ = true;
+    var hint = document.getElementById("boot-hint");
+    if (hint && hint.parentNode) hint.parentNode.removeChild(hint);
+  } catch (err) {
+    console.error(err);
+    showBootError("初始化失败：\n" + ((err && err.stack) || err));
+  }
+})();
+</script>
+</body>
+</html>
