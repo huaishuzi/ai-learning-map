@@ -1,0 +1,73 @@
+/* Learning navigator */
+.discovery{max-width:1080px;padding-top:clamp(18px,4vh,56px);padding-bottom:80px}
+.discovery h1,.discovery h2,.trailSection h2,#content .mentor h2{font-family:var(--font);letter-spacing:-.025em;line-height:1.38}
+.discovery h1{font-size:34px;margin:0;font-weight:650}
+.discovery .bar,.trailSection .bar{justify-content:space-between}
+.quietLink{color:#46596a;font-size:14px;font-weight:500;gap:8px}
+.quietLink:hover{background:#fff9;color:#101920}
+#goalForm{display:flex;align-items:center;gap:14px;padding:9px 12px 9px 20px;border-radius:32px;color:#6a8295;background:#ffffffbf;box-shadow:0 4px 20px #4067890b,inset 0 1px 2px #fff;border:1px solid #85abc238;margin:20px 0 0}
+#goalForm input{flex:1;min-width:0;box-shadow:none;border:0;padding:0;font-size:16px;outline:none;color:var(--ink);background:none}
+#goalForm input::placeholder{color:#798997}
+#goalForm button{background:white;border:1px solid var(--line);border-radius:50%;padding:9px}
+#goalForm:focus-within{border-color:#88afd6}
+#goalHits:not(:empty){background:#ffffffcd;padding:8px 20px;border-radius:22px;box-shadow:0 7px 24px #203b5510;margin:8px 0}
+.caseHero{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:4%;padding:clamp(24px,4cqw,54px);min-height:308px;background:radial-gradient(ellipse at 83% 48%,#d8ebfc96,transparent 57%),linear-gradient(118deg,#fff 15%,#f8fcff 80%);border-radius:30px;border:1px solid #dce8f280;box-shadow:inset 0 1px 2px white,0 13px 48px #304e680a;margin-top:24px}
+.caseHero small,.caseBook small,.trailRow small,.mentor small{color:#5b7186;font-size:13px;line-height:1.6}
+.caseHero h2{font-size:clamp(25px,3.1cqw,36px);font-weight:610;margin:13px 0 27px;text-wrap:balance}
+.caseHero .buttons{gap:10px;flex-wrap:wrap}
+.launch{color:#162631;border-radius:32px;background:#fff;border:1px solid #c8d4df96;box-shadow:0 3px 10px #21375115,inset 0 2px 2px #fff;padding:11px 20px;font-weight:600}
+.launch:hover,.caseBook:hover{background:#fff;box-shadow:0 5px 16px #20385016}
+.branches{position:relative;height:218px}
+.branches svg{width:100%;height:100%;position:absolute;inset:0;stroke:#8bbce4;stroke-width:1}
+.branches button{position:absolute;left:23%;top:50%;transform:translate(-50%,-50%);padding:0;display:block;font-size:13px;font-weight:520;border-radius:0;height:16px;line-height:1.3}
+.branches button:hover{background:transparent;color:#285b85}
+.branches b{display:block;height:16px;width:16px;background:#fff;border:2px solid #84b6da;border-radius:50%;box-shadow:0 0 0 5px #ffffffba;margin:0 auto 10px;transition:box-shadow .25s}
+.branches .destination{left:75%;font-size:15px;font-weight:600}
+.branches .destination b,.branches button:hover b{box-shadow:0 0 0 2px white,0 0 0 3px #9ccbf1,0 0 0 12px #93c5ef35;background:#87bde8;border:0;margin-bottom:15px}
+.trailSection{margin:36px 0 0}
+.trailSection h2{font-size:21px;font-weight:620;margin:0}
+.caseList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px;margin-top:16px}
+.caseBook,.trailRow,.detour{width:100%;white-space:normal;text-align:left;align-items:center;justify-content:flex-start;padding:14px;gap:18px;border-radius:18px;font-weight:510;line-height:1.55;font-size:15px}
+.caseBook .cover{width:60px;flex:none;aspect-ratio: .72}
+.caseBook small,.trailRow small,.detour small{display:block;margin:4px 0;font-size:12px}
+.trailRow,.detour{border-bottom:1px solid #899fb32b;border-radius:0;padding:14px 2px;overflow-wrap:anywhere}
+.trailRow span,.detour span{flex:1}
+.trailRow em,.mentor em{font-size:12px;color:#55718a;font-style:normal;white-space:nowrap}
+.mentor{padding:0 1px 26px;overflow-wrap:anywhere}
+.mentor h2{font-size:20px;margin:8px 0 17px}
+#content .mentor h3{font-family:var(--font);font-size:14px;color:#526b82;margin:22px 0 4px}
+#content .mentor p{font-size:14px;margin:10px 0 15px}
+.mentor .stepPage{display:inline-flex;padding:3px 6px;font-size:13px;color:#386589}
+.crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:0 0 20px}
+.crumbs button{font-size:12px;padding:4px 6px;color:#56728d;white-space:normal;text-align:left}
+.crumbs button:last-child{background:#eaf4fc;color:#193c59}
+.crumbs svg{width:12px;color:#9db0bf}
+.mentor button{white-space:normal}
+.mentor .launch,.aiGuide{width:100%;font-size:14px;padding:10px 14px}
+.aiGuide{color:#2f587a;background:#eaf4fcb0;border-radius:16px}
+.mentor .quietLink{margin:8px auto}
+.quiz button{width:100%;text-align:left;justify-content:start;line-height:1.55;font-size:14px;border:1px solid #dfe8ef;background:white;padding:12px;border-radius:14px;margin:7px 0;gap:12px}
+.quiz button:hover,.detour:hover{background:#f4f8fc}
+.quiz button.rightAnswer,.mentor .suggested{background:#edf6ff;border-color:#97c1e8;opacity:1}
+.quiz button.wrongAnswer{opacity:1;border-color:#e3bfaa;background:#fff7ef}
+.mentor .suggested{padding:10px;border-radius:12px}
+.result{padding:15px 0}
+.result button{margin:8px auto}
+.pin span small{display:block;font-size:11px;color:#496e8d;margin-top:4px}
+.studyHelp{font-size:14px;font-weight:550}
+#float{max-width:calc(100vw - 12px);overflow-x:auto}
+@container(max-width:760px){
+ .caseHero{grid-template-columns:1fr;gap:14px;padding:25px}
+ .branches{height:174px}
+ .caseHero h2{font-size:24px;margin:11px 0 16px}
+ .branches button{font-size:12px}
+ .caseHero .buttons{gap:4px}
+ .caseBook{padding:8px}
+ .caseList{gap:10px}
+ .discovery h1{font-size:28px}
+ .trailSection{margin-top:22px}
+}
+@media(max-width:960px){.studyHelp span{display:none}}
+@media(max-width:580px){.readerActions [data-a=note]{display:none!important}.workbar .readerActions{gap:0}.workbar .readerActions button{padding:6px!important}#goalForm{padding-left:12px;gap:6px}#goalForm input{font-size:14px}.caseHero{padding:20px}}
+
+@media(max-width:580px){.discovery>.bar:first-child{padding-top:24px}}

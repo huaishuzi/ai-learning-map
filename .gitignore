@@ -36,3 +36,5 @@ node_modules/
 # 书包包含原书和全文
 /exports/
 *.lmap
+
+.demo-library/

@@ -52,12 +52,15 @@ function drawGraph(reset=true,animate=true){
  const stamp=w+'x'+h+'|'+i+'|'+personal
  if(!reset&&plane.dataset.stamp===stamp)return
  plane.dataset.stamp=stamp
- const narrow=w<620&&h>395,coords=new Map(),edges=[],notes=[],active=unique(historyList.filter(r=>!r.removed&&topics[r.i]).map(r=>r.i))
+ const narrow=w<620&&h>395,coords=new Map(),edges=[],notes=[],active=unique([...trails.flatMap(t=>t.visited),...historyList.filter(r=>!r.removed&&topics[r.i]).map(r=>r.i)]).filter(j=>topics[j])
  if(personal){
-  if(!active.length){plane.innerHTML='<div class="empty">'+icon('network')+'<h2>从一个问题开始</h2><p>提问后，归档的知识会在这里生长。</p>'+B('chat','向 AI 提问','','primary')+'</div>';return}
+  if(!active.length){plane.innerHTML='<div class="empty">'+icon('network')+'<h2>从一个问题开始</h2><p>探索过的知识与已归档的提问会出现在这里。</p>'+B('explore','开始探索','','primary')+'</div>';return}
   active.forEach((j,k)=>{
    const a=k*2.4,r=Math.sqrt(k)*Math.min(w*.238,h*.211,172)
-   coords.set(j,[w/2+Math.cos(a)*r,h/2+Math.sin(a)*r])
+   if(active.length<=4){
+    const shift=(active.length-1)/2-k
+    coords.set(j,narrow?[w/2,h*.47+shift*Math.min(140,h/active.length)]:[w/2+shift*Math.min(245,w/active.length),h*.46])
+   }else coords.set(j,[w/2+Math.cos(a)*r,h/2+Math.sin(a)*r])
    prior[j].filter(b=>active.includes(b)).forEach(b=>edges.push([b,j]))
   })
   historyList.filter(r=>!r.removed).forEach(r=>recordTopics(r).filter(b=>b!==r.i&&active.includes(b)&&!edges.some(e=>e.includes(b)&&e.includes(r.i))).forEach(b=>edges.push([b,r.i])))
@@ -112,7 +115,7 @@ function drawGraph(reset=true,animate=true){
  }
  for(const [j,[x,y]] of coords){
   const count=related(j).length,p=cur.get(j),[hx,hy]=[p[0],p[1]],hd=haloDelay.get(j)
-  markup+='<button class="pin '+(j===i?'core ':'')+(count||mastered[j]?'live':'')+'" data-a="node" data-id="'+j+'" style="left:'+hx.toFixed(1)+'px;top:'+hy.toFixed(1)+'px">'+(hd?'<i class="halo" style="animation-delay:'+hd+'"></i>':'')+'<b></b><span>'+esc(topicName(j))+(count?' · '+count:'')+'</span></button>'
+  markup+='<button class="pin '+(j===i?'core ':'')+(count||mastered[j]||learningStatus(j)==='验证通过'?'live':'')+'" data-a="node" data-id="'+j+'" style="left:'+hx.toFixed(1)+'px;top:'+hy.toFixed(1)+'px">'+(hd?'<i class="halo" style="animation-delay:'+hd+'"></i>':'')+'<b></b><span>'+esc(topicName(j))+(personal&&learningStatus(j)?'<small>'+esc(learningStatus(j))+'</small>':count?' · '+count:'')+'</span></button>'
  }
  for(const j of ghostIds){
   const [gx,gy]=prev.get(j)

@@ -1,0 +1,57 @@
+"""Run directly in an isolated process with frontend dependencies installed."""
+import json
+import os
+import secrets
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+
+def check(folder):
+    password = secrets.token_urlsafe(18)
+    os.environ.update(SECRET_KEY=secrets.token_hex(32), DEBUG="false", DEMO_PASSWORD=password,
+                      DATABASE_URL="sqlite:///" + (folder / "test.db").as_posix(),
+                      DEMO_LIBRARY=str(folder / "demo"), API_PREFIX="/api/v1",
+                      DEMO_PACKAGES=str(Path(__file__).resolve().parents[1] / "exports"))
+    from app.contest import app, prepare, first, items
+    from app.database import engine
+
+    try:
+        prepare()
+        prepare()
+        with TestClient(app) as client:
+            assert len(items) == 3
+            assert first in client.get("/").text
+            assert client.get("/css/navigator.css").is_success
+            assert client.get(f"/books/{first}/cover.jpg").is_success
+            assert client.get(f"/books/{first}/book.pdf", headers={"Range": "bytes=0-3"}).content == b"%PDF"
+            assert client.get(f"/books/{first}/manifest.json").status_code == 404
+            assert client.post("/api/v1/auth/register").status_code == 404
+            url = "/api/v1/qa/guide"
+            assert client.post(url, json={}).status_code == 401
+            login = client.post("/api/v1/auth/login", data=dict(username="navigator", password=password))
+            token = login.json()["access_token"]
+            client.headers.update({"Authorization": "Bearer " + token})
+            assert len(client.get("/api/v1/subjects").json()) == 3
+            req = dict(question="为什么成立", target=dict(index=1, title="积分上限函数", summary=""),
+                       candidates=[dict(index=0, title="定积分", summary="")])
+            config = dict(api_key="test", base_url="https://example.invalid", timeout=10, model="test")
+            with patch("openai.OpenAI") as model, patch("app.routers.guide._client_kwargs", return_value=(config, None)):
+                msg = model.return_value.__enter__.return_value.chat.completions.create.return_value.choices[0].message
+                for gap, status in ((0, 200), (None, 200), (9, 502)):
+                    msg.content = json.dumps(dict(gap=gap, reason="原因", explanation="解释", prompt="问题",
+                                                  choices=["甲", "乙", "丙"], correct=1))
+                    response = client.post(url, json=req)
+                    assert response.status_code == status, response.text
+                msg.content = "invalid"
+                assert client.post(url, json=req).status_code == 502
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory:
+        check(Path(directory))
+    print("Navigator checks passed")

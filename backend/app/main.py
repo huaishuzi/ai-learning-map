@@ -14,7 +14,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import Base, engine
-from app.routers import auth, knowledge, notes, qa
+from app.routers import guide, auth, knowledge, notes, qa
 
 
 @asynccontextmanager
@@ -36,7 +36,7 @@ app = FastAPI(
 # 开发阶段允许前端跨域访问；生产环境建议收紧 allow_origins。
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"] if settings.DEBUG else [],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -65,3 +65,4 @@ app.include_router(auth.router, prefix=settings.API_PREFIX)
 app.include_router(knowledge.router, prefix=settings.API_PREFIX)
 app.include_router(notes.router, prefix=settings.API_PREFIX)
 app.include_router(qa.router, prefix=settings.API_PREFIX)
+app.include_router(guide.router, prefix=settings.API_PREFIX)

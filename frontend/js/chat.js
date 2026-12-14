@@ -46,10 +46,11 @@ Object.assign(act,{
 $('#talk').onsubmit=e=>{e.preventDefault();send(askBox.value.trim())}
 askBox.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#talk').requestSubmit()}}
 function settings(){
- showSide('settings','连接项目后端','<p>连接后，问题、引用片段与上一轮摘要会发送到本机服务并由项目后端处理和保存。登录凭据仅用于本次连接。个人地图仍保存在此浏览器。</p><form id="login"><label>本机端口<input type="number" id="port" min="1" max="65535" value="8000" required></label><input autocomplete="username" id="username" placeholder="用户名" required><input type="password" autocomplete="current-password" id="password" required placeholder="密码"><button class="blue">登录并选择学科</button></form><p id="response"></p>'+B('offline','使用离线示例'))
+ showSide('settings','连接项目后端','<p>连接后，问题、引用片段、候选主题摘要与上一轮回答会经项目后端发送给华为云 MaaS，普通问答可能保存在服务器。登录凭据仅用于本次连接。个人地图仍保存在此浏览器。</p><form id="login"><label>本机端口<input type="number" id="port" min="1" max="65535" value="8000" required></label><input autocomplete="username" id="username" placeholder="用户名" required><input type="password" autocomplete="current-password" id="password" required placeholder="密码"><button class="blue">登录并选择学科</button></form><p id="response"></p>'+B('offline','使用离线示例'))
+ if(window.studioLibrary?.api)$('#port').closest('label').hidden=true
  $('#login').onsubmit=async e=>{
   e.preventDefault()
-  const base='http://127.0.0.1:'+$('#port').value+'/api/v1',out=$('#response')
+  const base=window.studioLibrary?.api||'http://127.0.0.1:'+$('#port').value+'/api/v1',out=$('#response')
   out.textContent='连接中…'
   try{
    const res=await fetch(base+'/auth/login',{method:'POST',body:new URLSearchParams({username:$('#username').value,password:$('#password').value}),signal:AbortSignal.timeout(6000)})
@@ -58,7 +59,9 @@ function settings(){
    const subjects=await (await fetch(base+'/subjects',{headers:{Authorization:'Bearer '+token}})).json()
    if(!subjects.length)throw Error()
    out.innerHTML='<select>'+subjects.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')+'</select><button class="blue">连接此学科</button>'
-   out.querySelector('button').onclick=()=>{const subject=+out.querySelector('select').value;auth={base,token,subject,name:subjects.find(s=>s.id===subject).name};chatStart=historyList.length;chat()}
+   const match=subjects.find(s=>s.name===volumes.find(v=>v.id===bookId)?.title)
+   if(match)out.querySelector('select').value=match.id
+   out.querySelector('button').onclick=()=>{const subject=+out.querySelector('select').value;auth={base,token,subject,name:subjects.find(s=>s.id===subject).name};chatStart=historyList.length;if(activeTrail&&!activeTrail.done&&screen==='reader')guide();else chat()}
   }catch{out.textContent='连接失败，请检查服务、学科和账号。'}
  }
 }

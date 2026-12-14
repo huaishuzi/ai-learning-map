@@ -18,7 +18,7 @@ async function openPDF(file){
 }
 let coverPending=false
 async function ensurePrimerCover(){
- if(isPrimer||cover||coverPending)return
+ if(window.studioLibrary?.publicDemo||isPrimer||cover||coverPending)return
  coverPending=true
  try{
   const doc=await loadDocument(null,'textbook.pdf')
@@ -109,7 +109,7 @@ function bindPDF(){
   selectedText=txt.slice(0,1200)
   selectionIds=Array.from(vp.querySelectorAll('.textLayer span')).flatMap((el,i)=>s.getRangeAt(0).intersectsNode(el)?[i]:[])
   const box=s.getRangeAt(0).getBoundingClientRect(),f=$('#float')
-  f.innerHTML=B('explain',icon('spark')+' 提问')+B('findmap','知识关联')+B('highlight','高亮')+B('note','笔记')
+  f.innerHTML=B('stuck',icon('spark')+' 看不懂这里')+B('explain','提问')+B('findmap','知识关联')+B('highlight','高亮')+B('note','笔记')
   f.hidden=false;f.style.left=Math.max(6,Math.min(innerWidth-f.offsetWidth-8,box.left))+'px';f.style.top=Math.max(65,box.top-51)+'px'
  },0)
 }
