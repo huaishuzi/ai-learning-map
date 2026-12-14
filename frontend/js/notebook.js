@@ -56,11 +56,14 @@ const notebook=(()=>{
    if(sheet.open){unsafe=true;tip('笔记已在其他标签页更改，请先导出再刷新。');return}
    try{files=JSON.parse(e.newValue||'[]');refresh()}catch{unsafe=true}
   })
-  sheet.addEventListener('cancel',e=>{e.preventDefault();leave()})
+  sheet.addEventListener('cancel',e=>{e.preventDefault();leave();routes.update()})
   sheet.addEventListener('click',e=>{
    e.stopPropagation()
    const b=e.target.closest('[data-a]')
-   if(b&&!b.disabled)actions[b.dataset.a]?.(b.dataset.id)
+   if(!b||b.disabled)return
+   const run=()=>actions[b.dataset.a]?.(b.dataset.id)
+   if(['nbSource','nbChat','nbPractice'].includes(b.dataset.a))routes.run(b.dataset.a,run,b)
+   else {run();if(!sheet.open)routes.update()}
   })
   $('#content').addEventListener('pointerup',e=>{
    const p=e.target.closest('[data-reply]')
@@ -148,11 +151,10 @@ const notebook=(()=>{
   if(proposal){proposal=null;paint();return}
   if(view.dirty){
    if(!saveDraft())return
-   dismiss();refresh();toast('已保留草稿 · 档案 / 笔记')
+   dismiss();refresh();toast('已保留草稿 · 笔记 / 我的笔记')
   }else dismiss()
  }
  function picker(item){
-  document.querySelector('.nbBack')?.remove()
   clip=withTopic(item)
   selectedText='';getSelection()?.removeAllRanges()
   sheet.innerHTML='<div class="nbTop"><strong>加入笔记</strong>'+I('nbClose','close','取消')+'</div>'+
@@ -179,7 +181,6 @@ const notebook=(()=>{
   clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,5000)
  }
  function compose(id,trail,read=false,example=false,incoming=null){
-  document.querySelector('.nbBack')?.remove()
   const existing=byId(id)
   draft=copy(existing||blank())
   delete draft.original
@@ -315,7 +316,7 @@ const notebook=(()=>{
   if(!draft.items.length&&!draft.body.trim())return tip('请勾选材料或写下自己的理解')
   const n={...draft,title:draft.title.trim()||short(draft.items[0]?.title||draft.body,46),draft:false}
   if(!put(n))return
-  dismiss();refresh();toast('已保存到「档案 · 笔记」')
+  dismiss();refresh();toast('已保存到「笔记 · 我的笔记」')
   $('#toast').insertAdjacentHTML('beforeend',B('openNotebook','查看',n.id))
  }
  function download(){
@@ -358,22 +359,26 @@ const notebook=(()=>{
   const m=draft.items.find(x=>x.id===id)
   const r=historyList.findIndex(x=>x.id===m.chat)
   if(chatMode?r<0:!linkable(m))return tip('来源不可用，已保留摘录。')
-  const n=draft,prevView=view,prevBase=base,scroll=$('.nbPage').scrollTop
-  request?.abort();request=null;proposal=null
-  if(view.dirty&&!saveDraft())return
-  dismiss()
+  if(!suspend())return
   if(chatMode)record(r)
-  else {closeSide();movePage(m.page,true,m.ratio||0)}
-  const back=document.createElement('button')
-  back.className='nbBack';back.innerHTML=icon('left')+' 返回笔记'
-  document.querySelector('.nbBack')?.remove()
-  document.body.appendChild(back)
-  back.onclick=()=>{
-   back.remove()
-   draft=n;view=prevView;base=prevBase
-   paint();show('nbLarge');fitTitle()
-   $('.nbPage').scrollTop=scroll
-  }
+  else {closeSide();movePage(m.page,false,m.ratio||0)}
+ }
+ function snapshot(){
+  if(!draft||!sheet.open)return
+  return {id:draft.id,view:{...view},scroll:$('.nbPage')?.scrollTop,pool:$('#nbPool')?.scrollTop}
+ }
+ function suspend(){
+  if(!draft){dismiss();return true}
+  if((view.dirty||!byId(draft.id))&&!saveDraft())return false
+  dismiss();return true
+ }
+ function resume(s){
+  if(!byId(s.id))return
+  compose(s.id,null,s.view.read)
+  view={...s.view,dirty:false}
+  paint();fitTitle()
+  $('.nbPage').scrollTop=s.scroll||0
+  if($('#nbPool'))$('#nbPool').scrollTop=s.pool||0
  }
  function startExample(){
   const i=trailTarget()
@@ -389,7 +394,7 @@ const notebook=(()=>{
   collectPart:()=>{if(excerpt)collection.add(excerpt)},
   refinePart:()=>{if(excerpt)collection.process(excerpt,'note')},
   collectReply:j=>collection.add(fromReply(historyList[j])),
-  nbPractice:id=>{if(view.dirty&&!saveDraft())return;dismiss();practice.open(id)},
+  nbPractice:id=>{if(suspend())practice.open(id)},
   clipBook:()=>{if(selectedText)picker({...fromReader({id:uid(),page:pageNum,trail:trailOnPage(pageNum),text:noteSelection||selectedText,at:Date.now()},'quote'),ratio:scrollYratio})},
   clipAnswer:j=>picker(fromReply(historyList[j])),
   clipPart:()=>{if(excerpt)picker(excerpt)},
@@ -426,5 +431,5 @@ const notebook=(()=>{
   nbAccept:()=>{Object.assign(draft,proposal);proposal=null;dirty();paint()},
   nbReject:()=>{proposal=null;paint()}
  }
- return {init,actions,related,list,explorations,indices,search,attachments:()=>files.flatMap(n=>[...n.items,...n.original?.items||[]]),compile:items=>compose(null,null,false,false,items)}
+ return {init,snapshot,suspend,resume,actions,related,list,explorations,indices,search,attachments:()=>files.flatMap(n=>[...n.items,...n.original?.items||[]]),compile:items=>compose(null,null,false,false,items)}
 })()

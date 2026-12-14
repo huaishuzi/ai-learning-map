@@ -33,7 +33,7 @@ def verify(page, url):
     click('pracGap')
     click('pracPage')
     page.wait_for_selector('#paper canvas')
-    page.click('#practiceReturn')
+    page.click('[data-a=navBack]')
     assert page.input_value('#pcText') == '检查草稿'
     assert '没有答对' in page.inner_text('.pcSolutions')
     click('pracClip', 0)

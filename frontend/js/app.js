@@ -54,7 +54,7 @@ function archive(){
  return '<div class="wrap">'+sectionHead('笔记','<div class="buttons">'+(archiveTab==='memo'?B('note','随手记','','text'):'')+B('organize',icon('pencil')+' 整理笔记','','white')+'</div>')+'<div class="tabs">'+Object.entries(tabs).map(([k,v])=>B('archiveTab',v,k,archiveTab===k?'on':'')).join('')+'</div>'+(list||'<div class="empty">'+icon('book')+'<p>还没有'+tabs[archiveTab]+'，从阅读和提问开始积累。</p>'+B('reader','打开阅读器','','primary')+'</div>')+'</div>'
 }
 function work(){
- return '<div class="work"><div class="bar workbar">'+B('shelf',icon('left')+'<span>书架</span>','','booktitle')+'<small id="location">'+esc(locationName())+'</small><div class="switch">'+[['reader','book','阅读'],['split','split','分屏'],['map','network','地图']].map(([k,ic,l])=>B(k,icon(ic)+l,'',screen===k?'on':'')).join('')+'</div>'+'<div class="readerActions">'+(screen==='map'?'':B('stuck',icon('spark')+'<span>'+(activeTrail&&!activeTrail.done&&currentStep().page===pageNum?'继续探索':'看不懂')+'</span>','','studyHelp'))+I('note','pencil','写笔记')+I('chat','spark','AI 对话','mobileAI')+'</div>'+'</div><div class="views '+screen+'">'+(screen!=='map'?pdfView():'')+(screen!=='reader'?graphHTML():'')+'</div></div>'
+ return '<div class="work"><div class="bar workbar">'+(screen==='map'?'':'<div id="readContext" class="navContext"></div>')+'<small id="location">'+esc(locationName())+'</small><div class="switch">'+[['reader','book','阅读'],['split','split','分屏'],['map','network','地图']].map(([k,ic,l])=>B(k,icon(ic)+l,'',screen===k?'on':'')).join('')+'</div>'+'<div class="readerActions">'+(screen==='map'?'':B('stuck',icon('spark')+'<span>'+(activeTrail&&!activeTrail.done&&currentStep().page===pageNum?'继续探索':'看不懂')+'</span>','','studyHelp'))+I('note','pencil','写笔记')+I('chat','spark','AI 对话','mobileAI')+'</div>'+'</div><div class="views '+screen+'">'+(screen!=='map'?pdfView():'')+(screen!=='reader'?graphHTML():'')+'</div></div>'
 }
 function segOn(sel,key){
  const seg=document.querySelector(sel);if(!seg)return
@@ -62,7 +62,7 @@ function segOn(sel,key){
  syncSegs()
 }
 function render(){
- $('#practiceReturn')?.remove()
+ clearTimeout(gClick)
  collection.stop()
  const segFrom={}
  for(const seg of document.querySelectorAll('.switch,.tabs')){const on=seg.querySelector('.on');if(on)segFrom[segKey(seg)]={x:on.offsetLeft,w:on.offsetWidth,t:on.offsetTop,h:on.offsetHeight}}
@@ -70,7 +70,7 @@ function render(){
  document.body.dataset.screen=screen
  const navScreen=['paths','explore'].includes(screen)?'home':screen==='split'?'map':screen==='reader'?'shelf':screen
  $('nav').innerHTML=Object.entries(links).map(([k,v])=>B(k,v,'',navScreen===k?'active':'')).join('')+I('search','search','搜索')
- $('#tools').innerHTML=screen==='shelf'?I('view',state.list?'grid':'list',state.list?'网格视图':'列表视图')+I('options','dots','书架选项'):I('chat','spark','AI 对话')+I('options','dots','更多操作')
+ $('#tools').innerHTML=screen==='shelf'?I('view',shelfList()?'grid':'list',shelfList()?'网格视图':'列表视图')+I('options','dots','书架选项'):I('chat','spark','AI 对话')+I('options','dots','更多操作')
  dismissMenu()
  $('#float').hidden=true
  $('#surface').innerHTML=({home,shelf,paths,archive,explore:exploration,practice:practice.html}[screen]||work)()
@@ -79,12 +79,17 @@ function render(){
  if(screen==='practice')practice.bind()
  syncSegs(segFrom)
  if(panel==='chat')chatContext()
+ routes.paint()
 }
 function go(s){
  if(!['reader','map','split'].includes(s)||panel!=='chat')closeSide()
  if(s==='reader'||(s==='split'&&screen!=='map'))focusId=pageTopic(pageNum)
- if(s==='reader'||s==='split'){state.started=true;rememberReading(pageNum);save()}
+ if(s==='reader'||s==='split'){
+  if(!$('#reader'))backPages=[]
+  state.started=true;rememberReading(pageNum);save()
+ }
  if(s==='map'&&screen==='home')focusId=pageTopic(pageNum)
+ if(s==='map'&&!$('#plane'))nodeStack=[]
  screen=s;render()
 }
 function showSide(k,title,s){
@@ -94,8 +99,10 @@ function showSide(k,title,s){
 }
 function closeSide(){if(panel==='full')findTerm='';panel='';$('aside').hidden=true}
 function topic(i){
- nodeStack.push(focusId);focusId=i;personal=false
+ if($('#plane')&&focusId!==i)nodeStack.push(focusId)
+ personal=false
  if(!$('#plane'))go('map')
+ focusId=i
  drawGraph();info()
 }
 function refRows(i,r){
@@ -121,6 +128,7 @@ function search(){
  $('#results').innerHTML=topics.map((t,i)=>test(t.title+t.keywords)?row('topic',t.title,i,'知识点'):'').join('')+entries.filter(e=>test(e.number+' '+e.title)).map(e=>row('page',e.number+' '+e.title,e.pdf_page,'PDF '+e.pdf_page)).join('')+notebook.search(test)+state.memo.map((m,j)=>test(m.text)?row('memo',m.text,j,'笔记'):'').join('')+historyList.map((r,j)=>r.summary&&test(r.q+r.summary)?row('record',r.title,j,'问答'):'').join('')||'<p>暂无匹配结果</p>'
 }
 const act={
+ navBack:()=>{},switchBook:routes.menuBooks,selectBook:routes.selectBook,
  ...Object.fromEntries([...Object.keys(links),'reader','split','explore'].map(s=>[s,()=>go(s)])),
  wake:()=>$('#reader')?.classList.remove('quiet'),close:closeSide,toc,fullsearch:term=>fullSearch(term||''),hit:n=>{findTerm=$('#fulltext').value.trim();movePage(+n);if(innerWidth<=760)closeSide()},esc:()=>$('dialog').close(),file:()=>$('#file').click(),
  page:n=>{closeSide();movePage(+n)},source:n=>{if(panel!=='chat')closeSide();movePage(+n)},
@@ -148,12 +156,18 @@ const act={
 }
 $('#q').oninput=search
 document.onclick=e=>{
- if(!e.target.closest('#pop, [data-a=options], [data-a=more]'))dismissMenu()
+ if(!e.target.closest('#pop, [data-a=options], [data-a=more], [data-a=switchBook]'))dismissMenu()
  const b=e.target.closest('[data-a]')
  if(e.target.closest('#notebook'))return
  if(!b){if(e.target===$('dialog'))$('dialog').close();return}
- if(b.closest('dialog')===$('dialog'))$('dialog').close()
- $('#float').hidden=true;act[b.dataset.a]?.(b.dataset.id)
+ const a=b.dataset.a
+ if(!a||!act[a])return
+ if(b.closest('#pop'))dismissMenu()
+ routes.run(a,()=>{
+  if(b.closest('dialog')===$('dialog'))$('dialog').close()
+  $('#float').hidden=true
+  return act[a](b.dataset.id)
+ },b)
 }
 document.ondblclick=e=>{
  const b=e.target.closest('[data-a=node]')
@@ -164,7 +178,7 @@ document.ondblclick=e=>{
  info()
 }
 document.onkeydown=e=>{
- if($('#refiner').open||$('#notebook').open||$('dialog').open||e.target.matches('textarea,input,select'))return
+ if($('#account').open||$('#refiner').open||$('#notebook').open||$('dialog').open||e.target.matches('textarea,input,select'))return
  if(e.key==='Escape'&&collection.active()){collection.stop();return}
  if(e.key.toLowerCase()==='s'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&$('#reader')){e.preventDefault();if(!e.repeat)collection.actions.crop();return}
  if(e.key==='Escape'){$('#pop').hidden?closeSide():dismissMenu()}
@@ -176,16 +190,4 @@ window.addEventListener('pagehide',save)
 Object.assign(act,shelfActions,trailActions,notebook.actions,collection.actions,practice.actions)
 notebook.init()
 pdfReady=openPDF().catch(()=>toast('可从书架选择本机 PDF'))
-const request=new URLSearchParams(location.search)
-const openMode=request.get('open')
-if(openMode)history.replaceState(null,'','?book='+bookId)
-if(openMode==='practice'){screen='practice';render()}
-else if(openMode==='inbox'){archiveTab='inbox';screen='archive';render()}
-else if(openMode==='case'&&request.get('book')===bookId&&trailTarget()>=0)startTrail(trailTarget())
-else if(request.get('book')===bookId&&['read','start','map','toc'].includes(openMode)){
- if(openMode==='toc'){screen='shelf';render()}
- openVolume(volumes.findIndex(v=>v.id===bookId),openMode)
-}else render()
-if(openMode==='notes')notebook.actions.notebookExample()
-if(openMode==='crop')collection.startWhenReady()
-collection.init()
+document.addEventListener('DOMContentLoaded',()=>{routes.start();collection.init()})

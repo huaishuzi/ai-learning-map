@@ -2,7 +2,7 @@ let chatStart=0,quote='',fromPage=0
 const askBox=$('#question')
 function chatContext(){
  $('#quote').innerHTML=quote?'<div class="bar"><small>PDF '+fromPage+'　'+esc(quote.slice(0,64))+'</small>'+I('clearQuote','close','移除引用')+'</div>':'<small>'+esc(topicName(focusId))+'　·　PDF '+pageNum+'</small>'
- $('#model').textContent=auth?'已连接 · '+auth.name:'离线示例 · 连接后端'
+ $('#model').textContent=auth?'已连接 · '+auth.name:'离线示例 · 登录'
  $('#talk .primary').disabled=busy
 }
 function chat(){
@@ -49,34 +49,10 @@ Object.assign(act,{
  explain:()=>{quote=selectedText;fromPage=pageNum;chat()},clearQuote:()=>{quote='';chatContext()},
  new:()=>{if(!busy){chatStart=historyList.length;quote='';askBox.value='';chat()}},
  showMap:j=>{personal=false;go('split');focusId=historyList[j].i;drawGraph();chatContext()},
- refs:j=>{const r=historyList[j];showSide('refs','原书出处',B('chat',icon('left')+' 回到对话','','text')+'<h2>'+esc(r.title)+'</h2><p>'+esc(r.summary)+'</p>'+row('source','提问位置',r.page,'PDF '+r.page)+refRows(r.i,r))},
+ refs:j=>{const r=historyList[j];showSide('refs','原书出处',B('chat',icon('left')+' 回到对话','','text')+'<h2 data-ref-index="'+esc(j)+'">'+esc(r.title)+'</h2><p>'+esc(r.summary)+'</p>'+row('source','提问位置',r.page,'PDF '+r.page)+refRows(r.i,r))},
  record,saveRec:j=>{const r=historyList[j],i=+$('aside select').value;if(i!==r.i){delete r.ref;delete r.k}Object.assign(r,{title:$('#rtitle').value.trim()||r.title,summary:$('#summary').value.trim()||r.summary,i,removed:false});persist();focusId=i;closeSide();render();toast('已保存')},
  remove:j=>{historyList[j].removed=true;persist();closeSide();render();toast('已收回，问答保留在档案中')},
- settings:()=>settings(),offline:()=>{auth=null;chatStart=historyList.length;chat()}
+ settings:()=>settings()
 })
 $('#talk').onsubmit=e=>{e.preventDefault();send(askBox.value.trim())}
 askBox.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#talk').requestSubmit()}}
-function settings(){
- showSide('settings','连接项目后端','<p>连接后，问题、引用片段、候选主题摘要、相关学习状态与本次诊断回答会经项目后端发送给华为云 MaaS，普通问答可能保存在服务器。登录凭据仅用于本次连接。个人地图仍保存在此浏览器。</p><form id="login"><label>本机端口<input type="number" id="port" min="1" max="65535" value="8000" required></label><input autocomplete="username" id="username" placeholder="用户名" required><input type="password" autocomplete="current-password" id="password" required placeholder="密码"><button class="blue">登录并选择学科</button></form><p id="response"></p>'+B('offline','使用离线示例'))
- if(window.studioLibrary?.api)$('#port').closest('label').hidden=true
- $('#login').onsubmit=async e=>{
-  e.preventDefault()
-  const base=window.studioLibrary?.api||'http://127.0.0.1:'+$('#port').value+'/api/v1',out=$('#response')
-  out.textContent='连接中…'
-  try{
-   const res=await fetch(base+'/auth/login',{method:'POST',body:new URLSearchParams({username:$('#username').value,password:$('#password').value}),signal:AbortSignal.timeout(6000)})
-   if(!res.ok)throw Error()
-   const {access_token:token}=await res.json()
-   const subjects=await (await fetch(base+'/subjects',{headers:{Authorization:'Bearer '+token}})).json()
-   if(!subjects.length)throw Error()
-   out.innerHTML='<select>'+subjects.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')+'</select><button class="blue">连接此学科</button>'
-   const match=subjects.find(s=>s.name===volumes.find(v=>v.id===bookId)?.title)
-   if(match)out.querySelector('select').value=match.id
-   out.querySelector('button').onclick=()=>{const subject=+out.querySelector('select').value;auth={base,token,subject,name:subjects.find(s=>s.id===subject).name};chatStart=historyList.length;if(activeTrail&&!activeTrail.done&&screen==='reader'){
-    const d=currentStep().dialog
-    if(d&&!d.closed&&d.local)beginDiagnosis()
-    else guide()
-   }else chat()}
-  }catch{out.textContent='连接失败，请检查服务、学科和账号。'}
- }
-}

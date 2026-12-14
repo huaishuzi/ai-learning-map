@@ -158,6 +158,7 @@ function openStep(){
  const step=currentStep()
  closeSide()
  if(screen!=='reader')screen='reader'
+ backPages=[]
  focusId=step.i
  pageNum=state.page=step.page
  state.ratio=scrollYratio=step.ratio||0
@@ -247,7 +248,7 @@ async function cloudGuide(){
 const trailActions={
  paths:()=>go('paths'),
  previewStep:id=>{const [i,k]=id.split('-').map(Number);showSide('why','为什么要学它','<h2>'+esc(topicName(prior[i][k]))+'</h2><p>'+esc(reasonFor(i,k))+'</p>'+B('beginTrail','从这里开始',prior[i][k],'primary'))},
- caseBook:id=>location.assign('?'+new URLSearchParams({book:id,open:'case'})),
+ caseBook:id=>openVolume(volumes.findIndex(v=>v.id===id),'case'),
  goalMatch:i=>startTrail(+i,$('#goal').value.trim()),
  beginTrail:i=>startTrail(+i),
  stuck:()=>{
